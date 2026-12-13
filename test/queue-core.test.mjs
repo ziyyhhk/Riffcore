@@ -196,3 +196,72 @@ test('ties break deterministically by track key regardless of input order', () =
   assert.equal(pickNext([alpha, beta], ctx), alpha);
   assert.deepEqual(rankCandidates([beta, alpha], ctx), [alpha, beta]);
 });
+
+test('default ranking still tie-breaks alphabetically by track key', () => {
+  const a = { videoId: 'zzzzzzzzzzz', title: 'A', artist: 'One' };
+  const b = { videoId: 'aaaaaaaaaaa', title: 'B', artist: 'Two' };
+  const c = { videoId: 'mmmmmmmmmmm', title: 'C', artist: 'Three' };
+  // Every score is 0, so the default tie-break orders by key: a < m < z.
+  assert.deepEqual(rankCandidates([a, b, c], { seedTags: [] }), [b, c, a]);
+  assert.deepEqual(rankCandidates([c, a, b], { seedTags: [] }), [b, c, a]);
+});
+
+test('stableOrder preserves input order among equal scores', () => {
+  const a = { videoId: 'zzzzzzzzzzz', title: 'A', artist: 'One' };
+  const b = { videoId: 'aaaaaaaaaaa', title: 'B', artist: 'Two' };
+  const c = { videoId: 'mmmmmmmmmmm', title: 'C', artist: 'Three' };
+  const ctx = { seedTags: [], stableOrder: true };
+  assert.deepEqual(rankCandidates([a, b, c], ctx), [a, b, c]);
+  assert.deepEqual(rankCandidates([b, c, a], ctx), [b, c, a]);
+  // The alias is accepted too.
+  assert.deepEqual(rankCandidates([b, c, a], { seedTags: [], preserveOrderOnTie: true }), [b, c, a]);
+});
+
+test('stableOrder still ranks higher-scoring candidates first', () => {
+  const jazz = { videoId: 'ccccccccccc', title: 'Blue Hours', artist: 'Quartet', tags: ['jazz'] };
+  const phonk = { videoId: 'ppppppppppp', title: 'Midnight Drift', artist: 'Drift King', tags: ['phonk'] };
+  const neutral = { videoId: 'nnnnnnnnnnn', title: 'Untitled', artist: 'Someone' };
+  const ctx = { seedTags: ['jazz'], stableOrder: true };
+  // jazz (12) > phonk/neutral (0); the zero-score tie keeps input order.
+  assert.deepEqual(rankCandidates([phonk, neutral, jazz], ctx), [jazz, phonk, neutral]);
+});
+
+test('genreGate drops explicit genre conflicts but keeps untagged candidates', () => {
+  const seed = { videoId: 'seedseedsee', title: 'Coffee Jazz', artist: 'Calm Cafe' };
+  const phonk = { videoId: 'ppppppppppp', title: 'Midnight Drift', artist: 'Drift King', tags: ['phonk'] };
+  const jazz = { videoId: 'ccccccccccc', title: 'Blue Hours', artist: 'Quartet', tags: ['jazz'] };
+  const untagged = { videoId: 'nnnnnnnnnnn', title: 'Untitled', artist: 'Someone' };
+
+  const gated = rankCandidates([phonk, untagged, jazz], {
+    seedTrack: seed, stableOrder: true, genreGate: true
+  });
+  assert.deepEqual(gated, [jazz, untagged]);
+
+  // The gate is opt-in: default ranking keeps the phonk track.
+  const ungated = rankCandidates([phonk, untagged, jazz], { seedTrack: seed, stableOrder: true });
+  assert.deepEqual(ungated, [jazz, phonk, untagged]);
+});
+
+test('genreGate stays inactive when the seed has no canonical tags', () => {
+  // "Stress Relief" carries no genre keyword; tag overlap is effectively zero
+  // for most radio picks, so the server order must be trusted.
+  const seed = { videoId: 'cRVGxc9vSjI', title: 'Stress Relief', artist: 'late night drive home' };
+  const jazz = { videoId: 'ccccccccccc', title: 'Blue Hours', artist: 'Quartet', tags: ['jazz'] };
+  const phonk = { videoId: 'ppppppppppp', title: 'Midnight Drift', artist: 'Drift King', tags: ['phonk'] };
+  assert.equal(extractTags(seed).has('jazz'), false);
+  // Both tracks survive the gate; equal scores keep the server order.
+  assert.deepEqual(
+    rankCandidates([phonk, jazz], { seedTrack: seed, stableOrder: true, genreGate: true }),
+    [phonk, jazz]
+  );
+  assert.deepEqual(
+    rankCandidates([jazz, phonk], { seedTrack: seed, stableOrder: true, genreGate: true }),
+    [jazz, phonk]
+  );
+});
+
+test('extractTags reads server-provided vibeTags', () => {
+  const tags = extractTags({ title: 'Untitled', artist: 'Unknown', vibeTags: ['jazz', 'chill'] });
+  assert.ok(tags.has('jazz'));
+  assert.ok(tags.has('chill'));
+});

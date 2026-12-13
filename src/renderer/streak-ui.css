@@ -107,6 +107,40 @@
   color: var(--rs-text);
 }
 
+.rs-recap-btn {
+  display: inline-flex;
+  flex: 0 0 auto;
+  align-items: center;
+  gap: 5px;
+  margin-left: 6px;
+  padding: 5px 11px;
+  border: 1px solid var(--rs-border);
+  border-radius: 999px;
+  background: transparent;
+  color: var(--rs-text);
+  font: inherit;
+  font-size: 12px;
+  font-weight: 600;
+  line-height: 1;
+  cursor: pointer;
+  transition: background-color 120ms ease, border-color 120ms ease;
+}
+
+.rs-recap-btn svg {
+  display: block;
+  flex: 0 0 auto;
+}
+
+.rs-recap-btn:hover {
+  background: color-mix(in srgb, var(--rs-text) 10%, transparent);
+  border-color: color-mix(in srgb, var(--rs-text) 32%, transparent);
+}
+
+.rs-recap-btn:focus-visible {
+  outline: 2px solid var(--md-sys-color-primary, #A8C7FA);
+  outline-offset: 2px;
+}
+
 .rs-track {
   display: block;
   height: 4px;

@@ -14,7 +14,7 @@
     'none': 'Start a streak: finish a full song today'
   };
 
-  var config = { streakCore: null, historyProvider: null, nowFn: null, tzOffsetMin: undefined };
+  var config = { streakCore: null, historyProvider: null, nowFn: null, tzOffsetMin: undefined, onRecap: null };
   var els = null;
   var gradSeq = 0;
   var warnedMissingCore = false;
@@ -63,6 +63,20 @@
       grad.appendChild(stop);
     }
     return grad;
+  }
+
+  function makeSpark(doc, size) {
+    var svg = svgEl(doc, 'svg');
+    svg.setAttribute('viewBox', '0 0 48 48');
+    svg.setAttribute('width', String(size));
+    svg.setAttribute('height', String(size));
+    svg.setAttribute('fill', 'currentColor');
+    svg.setAttribute('aria-hidden', 'true');
+    svg.setAttribute('focusable', 'false');
+    var path = svgEl(doc, 'path');
+    path.setAttribute('d', 'M24 4c1.2 8.5 4.8 13.8 15 16-10.2 2.2-13.8 7.5-15 16-1.2-8.5-4.8-13.8-15-16C19.2 17.8 22.8 12.5 24 4Z');
+    svg.appendChild(path);
+    return svg;
   }
 
   function buildBar(doc) {
@@ -133,6 +147,22 @@
     row.appendChild(countLine);
     row.appendChild(statusEl);
 
+    var recapBtn = null;
+    if (typeof config.onRecap === 'function') {
+      recapBtn = doc.createElement('button');
+      recapBtn.type = 'button';
+      recapBtn.className = 'rs-recap-btn';
+      recapBtn.setAttribute('aria-label', 'Open your listening recap');
+      recapBtn.appendChild(makeSpark(doc, 13));
+      var recapLabel = doc.createElement('span');
+      recapLabel.textContent = 'Recap';
+      recapBtn.appendChild(recapLabel);
+      recapBtn.addEventListener('click', function () {
+        try { config.onRecap(); } catch (err) { warn('[RiffStreakUI] onRecap failed: ' + (err && err.message ? err.message : err)); }
+      });
+      row.appendChild(recapBtn);
+    }
+
     var track = doc.createElement('div');
     track.className = 'rs-track';
     track.setAttribute('aria-hidden', 'true');
@@ -151,6 +181,7 @@
       amberId: amberId,
       countEl: countEl,
       statusEl: statusEl,
+      recapBtn: recapBtn,
       trackFill: trackFill
     };
   }
@@ -523,6 +554,7 @@
       config.nowFn = opts.now;
     }
     if ('tzOffsetMin' in opts) config.tzOffsetMin = opts.tzOffsetMin;
+    if ('onRecap' in opts) config.onRecap = typeof opts.onRecap === 'function' ? opts.onRecap : null;
 
     if (!pickCompute(resolveCore())) {
       warnMissingCore();

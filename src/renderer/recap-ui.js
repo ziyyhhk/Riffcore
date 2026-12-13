@@ -981,6 +981,9 @@
     bestSection.appendChild(bestDay);
     body.appendChild(bestSection);
 
+    const note = el('p', 'rr-note', '');
+    body.appendChild(note);
+
     panel.appendChild(body);
 
     const footer = el('footer', 'rr-panel-footer');
@@ -1004,7 +1007,7 @@
       else if (!event.shiftKey && doc.activeElement === last) { event.preventDefault(); first.focus(); }
     });
 
-    overlayRefs = { panel, eyebrow, title, sub, closeBtn, stats, tracksList, artistsList, albumsList, bestDay };
+    overlayRefs = { panel, eyebrow, title, sub, closeBtn, stats, tracksList, artistsList, albumsList, bestDay, note };
     return overlay;
   }
 
@@ -1030,6 +1033,12 @@
     fillNamedList(overlayRefs.artistsList, recap.topArtists, 'No artists yet in this period.');
     fillNamedList(overlayRefs.albumsList, recap.topAlbums, 'No albums yet in this period.');
     overlayRefs.bestDay.textContent = formatBestDay(recap.bestDay) || 'No plays yet in this period.';
+    if (overlayRefs.note) {
+      const estimated = Array.isArray(history) && history.some((entry) => entry && entry.estimated);
+      overlayRefs.note.textContent = estimated
+        ? 'Earlier plays are estimated from your local listening stats; new plays are recorded exactly.'
+        : '';
+    }
   }
 
   function openOverlay() {
@@ -1114,6 +1123,42 @@
       }
       return true;
     } catch (_) {
+      return false;
+    }
+  }
+
+  // Manual "Recap" entry point: opens the overlay even when the period was
+  // dismissed with Later or has fewer than minPlays. Banners stay gated by
+  // showRecap; a user who explicitly asked for the recap should always see it.
+  async function open(periodArg) {
+    const core = resolveCore(null);
+    if (!core) { warnCoreMissing(); return false; }
+    try {
+      let norm = normalizePeriod(periodArg, core);
+      const obtained = await obtainRecap(norm, periodArg, core);
+      if (!obtained || !obtained.raw) {
+        warn('Recap unavailable: RiffRecapCore returned no recap for this period.');
+        return false;
+      }
+      const raw = obtained.raw;
+      if (periodArg == null && raw.period != null) {
+        const fromRecap = normalizePeriod(raw.period, core);
+        if (fromRecap) norm = fromRecap;
+      }
+      const recap = normalizeRecap(raw);
+      if (!recap) return false;
+      current = {
+        norm,
+        recap,
+        raw,
+        history: obtained.history,
+        periodKey: resolvePeriodKey(norm, raw, core)
+      };
+      await domReady();
+      openOverlay();
+      return true;
+    } catch (err) {
+      warn('Failed to open recap: ' + (err && err.message ? err.message : err));
       return false;
     }
   }
@@ -1218,6 +1263,6 @@
     });
   }
 
-  const api = { mount, showRecap, hide, shouldShow };
+  const api = { mount, showRecap, open, hide, shouldShow };
   root.RiffRecapUI = api;
 })();

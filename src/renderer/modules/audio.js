@@ -2348,6 +2348,11 @@ window.rememberWaveShown = window.rememberWaveShown || function(fresh) {};
         platform: 'youtube',
         limit: 15,
         refresh: true,
+        // Radio keeps autoplay inside the playing song's vibe: the anchor
+        // dominates (4x tag weight), daily genres are ignored and the server
+        // allows one track per non-anchor artist. Without this the server
+        // falls back to the broad "foryou" mix.
+        mode: 'radio',
         anchor: current,
         history: Array.isArray(state.history) ? state.history.slice(0, 30) : [],
         favorites: [],
@@ -2398,6 +2403,8 @@ window.rememberWaveShown = window.rememberWaveShown || function(fresh) {};
             platform: 'youtube',
             limit: 12,
             refresh: true,
+            mode: 'radio',
+            anchor: current,
             clientProfile: taste,
             seeds: (taste && Array.isArray(taste.seeds) && taste.seeds.length) ? taste.seeds : seeds.slice(0, 4),
             avoid: avoidPayload
@@ -2453,7 +2460,13 @@ window.rememberWaveShown = window.rememberWaveShown || function(fresh) {};
         const ranked = RiffQueueCore.rankCandidates(combined, {
           seedTrack: current,
           currentTrack: current,
-          recentTracks: (Array.isArray(state.history) ? state.history.slice(0, 35) : []).reverse()
+          recentTracks: (Array.isArray(state.history) ? state.history.slice(0, 35) : []).reverse(),
+          // Keep the server's radio order among equal scores instead of
+          // re-sorting ties alphabetically by video id.
+          stableOrder: true,
+          // Drop candidates with an explicit conflicting genre (e.g. phonk
+          // in a jazz queue) while keeping untagged tracks.
+          genreGate: true
         });
         if (Array.isArray(ranked) && ranked.length > 0) combined = ranked;
       }

@@ -240,7 +240,8 @@
     if (!track) return tags;
 
     var phrases = [];
-    [track.tags, track.genre, track.genres, track.vibe, track.vibes, track.mood, track.moods]
+    [track.tags, track.genre, track.genres, track.vibe, track.vibes, track.vibeTags,
+      track.mood, track.moods]
       .forEach(function (field) { collectTagPhrases(field, phrases); });
 
     phrases.forEach(function (phrase) {
@@ -415,12 +416,27 @@
       }));
     }
 
+    // Canonical tags present on the seed. Used by the optional hard genre
+    // gate: a candidate with explicit canonical tags but zero overlap is a
+    // different genre (e.g. jazz landing in a phonk queue).
+    var seedCanonicalTags = new Set();
+    seedTags.forEach(function (tag) {
+      if (KNOWN_TAG_SET.has(tag)) seedCanonicalTags.add(tag);
+    });
+
     return {
       seedTags: seedTags,
+      seedCanonicalTags: seedCanonicalTags,
       seedArtists: new Set(seedArtistList),
       recentIds: recentIds,
       recentArtistsLast3: new Set(recentArtistList.slice(-3)),
-      protectedIds: protectedIds.filter(Boolean)
+      protectedIds: protectedIds.filter(Boolean),
+      // stableOrder keeps the caller's order among equal scores, so a server
+      // ranking (YTM mix order) survives the local re-rank.
+      stableOrder: Boolean(c.stableOrder || c.preserveOrderOnTie),
+      // genreGate drops candidates whose explicit canonical tags conflict
+      // with the seed's canonical tags. Off by default for compatibility.
+      genreGate: Boolean(c.genreGate || c.hardGenreGate)
     };
   }
 
@@ -474,15 +490,31 @@
   }
 
   // Ranked tracks (original references), best first, hard rejects removed.
-  // Ties break by trackKey, then normalized title/artist, then input index,
-  // so the result does not depend on candidate ordering quirks.
+  // Score is always the primary sort. By default ties break by trackKey, then
+  // normalized title/artist, then input index, so the result does not depend
+  // on candidate ordering quirks. With ctx.stableOrder (alias
+  // ctx.preserveOrderOnTie) the input index is the only tie-break, which
+  // preserves a server-side ranking (YTM mix order) through the local rerank.
+  // With ctx.genreGate (alias ctx.hardGenreGate), a candidate whose explicit
+  // canonical tags share nothing with the seed's canonical tags is dropped.
+  // The gate only applies when the seed itself has a canonical tag.
   function rankCandidates(candidates, ctx) {
     if (!Array.isArray(candidates)) return [];
     var prep = prepareContext(ctx);
+    var gateActive = prep.genreGate && prep.seedCanonicalTags.size > 0;
     var decorated = [];
     candidates.forEach(function (candidate, index) {
       var track = asTrack(candidate);
       if (!track) return;
+      if (gateActive) {
+        var candidateCanonical = [];
+        extractTags(track).forEach(function (tag) {
+          if (KNOWN_TAG_SET.has(tag)) candidateCanonical.push(tag);
+        });
+        if (candidateCanonical.length > 0 && !candidateCanonical.some(function (tag) {
+          return prep.seedCanonicalTags.has(tag);
+        })) return;
+      }
       var score = scoreWithPrepared(track, prep);
       if (!Number.isFinite(score)) return;
       var identity = identityOf(track);
@@ -497,6 +529,7 @@
     });
     decorated.sort(function (a, b) {
       if (a.score !== b.score) return b.score - a.score;
+      if (prep.stableOrder) return a.index - b.index;
       var byKey = compareStrings(a.key, b.key);
       if (byKey) return byKey;
       var byTitle = compareStrings(a.title, b.title);

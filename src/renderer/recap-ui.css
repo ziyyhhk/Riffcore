@@ -308,6 +308,62 @@ button.rr-track-row:hover {
   font-size: calc(13.5px * var(--font-scale, 1));
   color: var(--md-sys-color-on-surface-variant, #cac4d0);
 }
+.top-recap-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  height: 34px;
+  padding: 0 12px;
+  border: 1px solid var(--md-sys-color-outline-variant, #3c3f44);
+  border-radius: 999px;
+  background: var(--md-sys-color-surface-container-high, #2a2c30);
+  color: var(--md-sys-color-on-surface, #e6e6e8);
+  font: inherit;
+  font-size: 12px;
+  font-weight: 600;
+  line-height: 1;
+  cursor: pointer;
+  flex: 0 0 auto;
+  -webkit-app-region: no-drag;
+  transition: background-color 120ms ease, border-color 120ms ease;
+}
+
+.top-recap-btn svg {
+  display: block;
+  flex: 0 0 auto;
+}
+
+.top-recap-btn:hover {
+  background: var(--md-sys-color-surface-container-highest, #383a3f);
+  border-color: color-mix(in srgb, var(--md-sys-color-on-surface, #e6e6e8) 30%, transparent);
+}
+
+.top-recap-btn:focus-visible {
+  outline: 2px solid var(--md-sys-color-primary, #a8c7fa);
+  outline-offset: 2px;
+}
+
+@media (max-width: 860px) {
+  .top-recap-btn {
+    padding: 0 9px;
+  }
+  .top-recap-btn span {
+    display: none;
+  }
+}
+
+.rr-note {
+  margin: 14px 0 0;
+  font-size: 11px;
+  line-height: 1.45;
+  color: var(--rr-muted, #9aa0a6);
+  opacity: 0.85;
+}
+
+.rr-note:empty {
+  display: none;
+}
+
 .rr-best-day {
   margin: 0;
   padding: calc(14px * var(--font-scale, 1));
