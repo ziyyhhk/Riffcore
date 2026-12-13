@@ -53,7 +53,7 @@ const OP_PONG: i32 = 4;
 /// One IPC transport stream. Platform modules implement this for their
 /// named-pipe / Unix-socket stream; everything else (framing helpers,
 /// activity payload, the writer loop) is shared and generic over it.
-trait Transport: std::io::Read + Write + Send + 'static {
+trait Transport: Sized + std::io::Read + Write + Send + 'static {
     fn candidates() -> Vec<PathBuf>;
     fn connect(path: &Path) -> std::io::Result<Self>;
     fn try_clone_stream(&self) -> std::io::Result<Self>;
@@ -350,7 +350,7 @@ fn try_connect<T: Transport>(connected: Arc<AtomicBool>) -> Option<Connection<T>
             Arc::clone(&eof),
             Arc::clone(&shutdown),
             Arc::clone(&error_pending),
-            connected,
+            Arc::clone(&connected),
         );
         match reader {
             Ok(reader) => {
