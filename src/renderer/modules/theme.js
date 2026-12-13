@@ -1531,7 +1531,8 @@ window.currentWaveFocusedIndex = currentWaveFocusedIndex;
   if (window.electronAPI && window.electronAPI.onWindowVisibility) window.electronAPI.onWindowVisibility(() => syncBgVideoPlayback());
 
   function updateCustomBg() {
-    const bgUrl = localStorage.getItem('riff_bg_url') || '';
+    const bgEnabled = localStorage.getItem('riff_custom_bg_enabled') !== '0';
+    const bgUrl = bgEnabled ? (localStorage.getItem('riff_bg_url') || '') : '';
     const opacityVal = parseInt(localStorage.getItem('riff_bg_opacity') ?? '100', 10);
     const blurVal = parseInt(localStorage.getItem('riff_bg_blur') ?? '0', 10);
     const isVideo = /\.(mp4|webm)($|\?)/i.test(bgUrl);
@@ -1569,8 +1570,7 @@ window.currentWaveFocusedIndex = currentWaveFocusedIndex;
       if (isVideo) {
         const vid = document.createElement('video');
         vid.src = bgUrl;
-        vid.preload = 'auto';
-        vid.autoplay = true;
+        vid.preload = 'metadata';
         vid.loop = true;
         vid.muted = true;
         vid.playsInline = true;
@@ -1581,7 +1581,6 @@ window.currentWaveFocusedIndex = currentWaveFocusedIndex;
             showToast('This background video is larger than 1080p and may stutter. A 1080p file plays smoother.', 'info');
           }
         }, { once: true });
-        vid.play().catch(() => {});
         customBg.appendChild(vid);
       } else {
         const img = document.createElement('img');
@@ -1632,6 +1631,7 @@ window.currentWaveFocusedIndex = currentWaveFocusedIndex;
         const url = await window.electronAPI.pickMedia();
         if (url) {
           localStorage.setItem('riff_bg_url', url);
+          localStorage.setItem('riff_custom_bg_enabled', '1');
           updateCustomBg();
           onBackgroundChanged('custom', true);
           if (typeof window.flushSync === 'function') window.flushSync();

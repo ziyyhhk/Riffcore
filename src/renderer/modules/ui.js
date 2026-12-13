@@ -5237,6 +5237,10 @@ function bindCoverHoldZoom(wrapEl) {
     el.btnClearHistory.addEventListener('click', () => {
       state.history = [];
       localStorage.setItem('devsize_history', '[]');
+      try {
+        localStorage.removeItem('riff_recap_log');
+        if (typeof window.getRecapLogEntries === 'function') window.getRecapLogEntries().length = 0;
+      } catch (_) {}
       renderHistoryView();
     });
   }
@@ -8855,12 +8859,18 @@ function bindCoverHoldZoom(wrapEl) {
   function getJumpBackTracks() {
     const raw = Array.isArray(state.history) ? state.history : [];
     const seen = new Set();
+    const seenKeys = new Set();
     const tracks = [];
     for (const t of raw) {
       if (!t || typeof t !== 'object') continue;
       const canId = (typeof getTrackCanonicalId === 'function' ? getTrackCanonicalId(t) : '') || t.id || `${t.artist || ''}::${t.title || ''}`;
       if (seen.has(canId)) continue;
+      const qk = (window.RiffQueueCore && RiffQueueCore.trackKey) ? RiffQueueCore.trackKey(t) : '';
+      if (qk && state.currentTrack && RiffQueueCore.trackKey(state.currentTrack) === qk) continue;
+      if (qk && seenKeys.has(qk)) continue;
+      if (typeof isDuplicateOrVariantTrack === 'function' && tracks.some(p => isDuplicateOrVariantTrack(t, p))) continue;
       seen.add(canId);
+      if (qk) seenKeys.add(qk);
       const thumb = (typeof getTrackThumbUrl === 'function' ? getTrackThumbUrl(t) : '') || t.thumbnail || t.cover || t.image || t.localThumbnail || '';
       tracks.push({
         ...t,
@@ -9679,6 +9689,7 @@ function bindCoverHoldZoom(wrapEl) {
     const favCount = (state.favorites || []).length;
     const rawHist = Array.isArray(state.history) ? state.history : [];
     const seenTracks = new Set();
+    const seenKeys = new Set();
     const recentTracks = [];
     const collectPlayable = (pool) => {
       for (const item of pool) {
@@ -9688,7 +9699,12 @@ function bindCoverHoldZoom(wrapEl) {
         if (typeof isTrackFailedOrUnavailable === 'function' && isTrackFailedOrUnavailable(item)) continue;
         const canId = (typeof getTrackCanonicalId === 'function' ? getTrackCanonicalId(item) : '') || item.id || `${item.artist || ''}::${item.title || ''}`;
         if (!canId || seenTracks.has(canId)) continue;
+        const qk = (window.RiffQueueCore && RiffQueueCore.trackKey) ? RiffQueueCore.trackKey(item) : '';
+        if (qk && state.currentTrack && RiffQueueCore.trackKey(state.currentTrack) === qk) continue;
+        if (qk && seenKeys.has(qk)) continue;
+        if (typeof isDuplicateOrVariantTrack === 'function' && recentTracks.some(p => isDuplicateOrVariantTrack(item, p))) continue;
         seenTracks.add(canId);
+        if (qk) seenKeys.add(qk);
         recentTracks.push(item);
         if (recentTracks.length >= 10) break;
       }
@@ -10982,9 +10998,10 @@ function bindCoverHoldZoom(wrapEl) {
     }
   }
 
-  var DEFAULT_HOME_ORDER = ['sp-made-sec', 'sp-quick-sec', 'sp-trend-sec', 'sp-artists-sec'];
+  var DEFAULT_HOME_ORDER = ['sp-quick-sec', 'sp-chart-sec', 'sp-made-sec', 'sp-trend-sec', 'sp-artists-sec'];
 
   var HOME_SECTION_DEFS = {
+    'sp-chart-sec': { name: 'Top chart', icon: '<svg width="16" height="16" viewBox="0 0 24 24" fill="currentColor"><path d="M12 3v10.55A4 4 0 1 0 14 17V7h4V3h-6z"/></svg>' },
     'sp-made-sec': { name: 'Picked for you', icon: '<svg width="16" height="16" viewBox="0 0 24 24" fill="currentColor"><path fill="currentColor" d="M19.2021 2.4873C20.0211 2.27862 20.8163 2.2453 21.5234 2.71582L21.5322 2.72168C21.5733 2.74929 21.6132 2.77817 21.6514 2.80762C21.8555 2.96498 22.0193 3.14846 22.1514 3.35156C22.4154 3.75783 22.5524 4.24417 22.6299 4.76562C22.6447 4.86568 22.6586 4.9732 22.6699 5.08105C22.7504 5.84471 22.75 6.80345 22.75 7.94629V17.5C22.75 19.2949 21.2949 20.75 19.5 20.75C17.7051 20.75 16.25 19.2949 16.25 17.5C16.25 15.7051 17.7051 14.25 19.5 14.25C20.1443 14.25 20.7449 14.4374 21.25 14.7607V9.1084L12.75 12.5078V19.5C12.75 21.2949 11.2949 22.75 9.5 22.75C7.70507 22.75 6.25 21.2949 6.25 19.5C6.25 17.7051 7.70507 16.25 9.5 16.25C10.1443 16.25 10.7449 16.4374 11.25 16.7607V8.80859C11.25 8.19672 11.2496 7.67822 11.2959 7.25195C11.3452 6.79843 11.453 6.38079 11.7109 5.99316C11.9689 5.60562 12.3126 5.34552 12.7119 5.125C13.0872 4.91773 13.5655 4.71764 14.1299 4.48145L16.2236 3.60449C17.4278 3.10046 18.4101 2.68915 19.2021 2.4873Z"/><path fill="currentColor" d="M7 1.25C7.41421 1.25 7.75 1.58579 7.75 2C7.75 2.79785 8.07852 3.34048 8.51172 3.69824C8.96643 4.07376 9.54565 4.25 10 4.25C10.4142 4.25 10.75 4.58579 10.75 5C10.75 5.41421 10.4142 5.75 10 5.75C9.27961 5.75 8.44848 5.50942 7.75 5.00488V10.5C7.75 12.2949 6.29493 13.75 4.5 13.75C2.70507 13.75 1.25 12.2949 1.25 10.5C1.25 8.70507 2.70507 7.25 4.5 7.25C5.14429 7.25 5.74487 7.43736 6.25 7.76074V2C6.25 1.58579 6.58579 1.25 7 1.25Z"/></svg>' },
     'sp-quick-sec': { name: 'Jump back in', icon: '<svg width="16" height="16" viewBox="0 0 24 24" fill="currentColor"><path fill="currentColor" fill-rule="evenodd" d="M2.5192 7.82274C2 8.77128 2 9.91549 2 12.2039V13.725C2 17.6258 2 19.5763 3.17157 20.7881C4.34315 22 6.22876 22 10 22H14C17.7712 22 19.6569 22 20.8284 20.7881C22 19.5763 22 17.6258 22 13.725V12.2039C22 9.91549 22 8.77128 21.4808 7.82274C20.9616 6.87421 20.0131 6.28551 18.116 5.10812L16.116 3.86687C14.1106 2.62229 13.1079 2 12 2C10.8921 2 9.88939 2.62229 7.88403 3.86687L5.88403 5.10813C3.98695 6.28551 3.0384 6.87421 2.5192 7.82274ZM11.25 18C11.25 18.4142 11.5858 18.75 12 18.75C12.4142 18.75 12.75 18.4142 12.75 18V15C12.75 14.5858 12.4142 14.25 12 14.25C11.5858 14.25 11.25 14.5858 11.25 15V18Z" clip-rule="evenodd"/></svg>' },
     'sp-trend-sec': { name: 'Trending now', icon: '<svg width="16" height="16" viewBox="0 0 24 24" fill="currentColor"><path fill="currentColor" d="M12.8324 21.8013C15.9583 21.1747 20 18.926 20 13.1112C20 7.8196 16.1267 4.29593 13.3415 2.67685C12.7235 2.31757 12 2.79006 12 3.50492V5.3334C12 6.77526 11.3938 9.40711 9.70932 10.5018C8.84932 11.0607 7.92052 10.2242 7.816 9.20388L7.73017 8.36604C7.6304 7.39203 6.63841 6.80075 5.85996 7.3946C4.46147 8.46144 3 10.3296 3 13.1112C3 20.2223 8.28889 22.0001 10.9333 22.0001C11.0871 22.0001 11.2488 21.9955 11.4171 21.9858C10.1113 21.8742 8 21.064 8 18.4442C8 16.3949 9.49507 15.0085 10.631 14.3346C10.9365 14.1533 11.2941 14.3887 11.2941 14.7439V15.3331C11.2941 15.784 11.4685 16.4889 11.8836 16.9714C12.3534 17.5174 13.0429 16.9454 13.0985 16.2273C13.1161 16.0008 13.3439 15.8564 13.5401 15.9711C14.1814 16.3459 15 17.1465 15 18.4442C15 20.4922 13.871 21.4343 12.8324 21.8013Z"/></svg>' },
@@ -13810,8 +13827,8 @@ function bindCoverHoldZoom(wrapEl) {
           </div>
           <div class="home-compact-grid" id="sp-chart"></div>
         `;
-        if (trendSec && trendSec.nextSibling) spHome.insertBefore(chartSec, trendSec.nextSibling);
-        else spHome.appendChild(chartSec);
+        spHome.appendChild(chartSec);
+        if (typeof applyHomeSectionsOrder === 'function') applyHomeSectionsOrder();
         setTimeout(() => loadCountryChart(false), 300);
       }
 

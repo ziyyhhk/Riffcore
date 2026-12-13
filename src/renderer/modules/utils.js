@@ -93,7 +93,7 @@ var EXCLUDED_PERSONAL_KEYS = new Set([
   'riff_track_art', 'riff_welcome_bg', 'riff_track_renames',
   'riff_last_playback_state', 'riff_sidebar_library_tracks',
   'riff_blocked_tracks', 'riff_top_moments', 'riff_blocked_audio_sources',
-  'riff_lottie_lib_cache', 'riff_track_stats',
+  'riff_lottie_lib_cache', 'riff_track_stats', 'riff_recap_log',
   'riff_playlist_folders', 'riff_blocked_artists', 'riff_custom_css',
   'riff_custom_css_backup', 'riff_removed_local_paths',
   'riff_sidebar_custom_order', 'riff_rejected_lyrics', 'riff_lyrics_offsets',
@@ -675,6 +675,21 @@ window.verifyAndApplyPromocode = verifyAndApplyPromocode;
   if (localStorage.getItem('riff_np_banners_off_v2') !== '1') {
     localStorage.setItem('riff_np_banners_off_v2', '1');
     localStorage.setItem('riff_adv_track_banners', 'false');
+  }
+
+  // Riff Rust upstream-UI defaults: only exact shipped-default values are
+  // migrated, so genuinely custom settings are never overwritten.
+  if (localStorage.getItem('riff_upstream_ui_v1') !== '1') {
+    localStorage.setItem('riff_upstream_ui_v1', '1');
+    if (localStorage.getItem('riff_ui_alpha') === '33') {
+      localStorage.setItem('riff_ui_alpha', '100');
+    }
+    if (localStorage.getItem('riff_adv_cover_bg') === 'true') {
+      localStorage.setItem('riff_adv_cover_bg', 'false');
+    }
+    if (localStorage.getItem('riff_home_order') === '["sp-quick-sec","sp-made-sec","sp-trend-sec","sp-artists-sec"]') {
+      localStorage.setItem('riff_home_order', '["sp-quick-sec","sp-chart-sec","sp-made-sec","sp-trend-sec","sp-artists-sec"]');
+    }
   }
 
 
@@ -2380,7 +2395,7 @@ function getLyricsEase() {
 window.getLyricsEase = getLyricsEase;
 
 function isLyricsFullscreenOnly() {
-  return localStorage.getItem('riff_lyrics_fullscreen_only') === '1';
+  return localStorage.getItem('riff_lyrics_fullscreen_only') !== '0';
 }
 window.isLyricsFullscreenOnly = isLyricsFullscreenOnly;
 

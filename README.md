@@ -141,7 +141,7 @@ On Windows, the installer lets you choose the installation directory. Uninstalli
 * Material Design 3 UI with dynamic album art color, synchronized lyrics, Discord Rich Presence, and a built in equalizer and audio editor
 * Zero telemetry and zero account requirements
 
-Other platforms are not published right now. Only Windows builds ship from this repository.
+macOS and Linux builds are produced by the multiplatform release workflow (`.github/workflows/release-multiplatform.yml`) from v0.1.37 — Windows remains the primary, fully tested platform; macOS builds are unsigned unless signing secrets are configured, and the in-app updater is Windows-only.
 
 ## Build from source
 
@@ -175,7 +175,7 @@ No. Streams from YouTube Music, YouTube, and SoundCloud are resolved directly an
 No account is required for playback or public playlist imports. Optional Google sign in lets you import your own YouTube likes and playlists; Riff Rust uses Google OAuth and the YouTube Data API for that feature. Telemetry and analytic tracking are strictly omitted.
 
 **Which operating systems are supported?**
-Windows 10 and 11. macOS and Linux builds are not published right now.
+Windows 10 and 11 (primary), plus macOS and Linux builds from the multiplatform release workflow (unsigned on macOS unless signing secrets are set; Linux needs WebKitGTK 4.1-era system libraries at runtime).
 
 **Can Riff Rust function as an offline local music player?**
 Yes. Riff Rust natively indexes local audio files (including lossless FLAC, WAV, MP3, and OGG), reads standard metadata tags and embedded artwork, and manages playlists without altering the underlying disk files.

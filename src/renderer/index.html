@@ -15,6 +15,8 @@
   <link rel="stylesheet" href="vendor/braccato/styles/lyrics.css">
   <link rel="stylesheet" href="vendor/braccato/styles/instrumental.css">
   <link rel="stylesheet" href="styles.css">
+  <link rel="stylesheet" href="recap-ui.css">
+  <link rel="stylesheet" href="streak-ui.css">
   <link rel="stylesheet" href="updater.css">
   <link rel="stylesheet" href="mobile.css">
   <script src="electron-shim.js"></script>
@@ -850,7 +852,7 @@ body:not(.home-next-to-search) .bs-home-circle { display: none !important; }
             </div>
             <div class="home-hero-dots" id="home-hero-dots"></div>
           </div>
-          <div class="sp-home" id="sp-home"><div class="spotify-promo hidden" id="spotify-promo" hidden>
+          <div class="sp-home" id="sp-home"><div data-recap-slot></div><div data-streak-slot></div><div class="spotify-promo hidden" id="spotify-promo" hidden>
   <div class="riff-orbit-stage" aria-hidden="true">
     <div class="riff-orbit-path"></div>
     <img class="riff-orbit-center" src="../../assets/riff-rust-logo.png" width="56" height="56" alt="Riff Rust" draggable="false">
@@ -5252,6 +5254,9 @@ body:not(.home-next-to-search) .bs-home-circle { display: none !important; }
         'modules/state.js',
         'modules/utils.js',
         'modules/theme.js',
+        'queue-core.js',
+        'recap-core.js',
+        'streak-core.js',
         'modules/audio.js',
         'modules/visualizer.js',
         'modules/eq.js',
@@ -5262,6 +5267,9 @@ body:not(.home-next-to-search) .bs-home-circle { display: none !important; }
         'modules/artist.js',
         'modules/lan-sync.js',
         'modules/ui.js',
+        'recap-ui.js',
+        'streak-ui.js',
+        'riff-wiring.js',
         'app.js'
       ];
       const loadScript = (src) => new Promise((resolve) => {

@@ -24,6 +24,38 @@ over. Previously reverted upstream search tokenization and 11-mode track sorting
 Desktop features that require Electron main (LAN sync, Braccato IPC parsing) are honest stubs.
 CI: `.github/workflows/ci-build.yml` builds the NSIS installer on pushes/PRs.
 
+**2026-12-13 — v0.1.37: upstream v0.8.2 parity pass (Recap, Streak, queue fixes, multiplatform CI).**
+Monthly + Yearly Recap ported from upstream v0.8.2: `riff_recap_log` recorder in
+`modules/audio.js` (one entry per play session at existing track-stats flush points,
+≥15 s gate, 400-day/10k prune) feeding `recap-core.js` (monthly/yearly aggregation) and
+`recap-ui.js` (upstream banner copy + Later/Watch overlay), gated upstream-style
+(Dec → yearly, Jan 1–10 → last year, days 1–5 → previous month) via `riff-wiring.js`,
+with upstream `riff_recap_seen_*` keys written on dismiss. List overlay replaces
+upstream's remote slide story (conscious divergence; all stats are local).
+New: daily listening streak (`streak-core.js`/`streak-ui.js`) — one full song
+(≥90% listened, ≥30 s track) per day keeps it alive; missed day = dead/grey, next
+full song revives at 1. Chip sits above "Jump back in".
+Queue bug fixes: `queue-core.js` now loaded and applied (dedupe in `playTrack` fresh
+queues + user queue, Jump-back-in variant/current exclusion), sequential playback
+stops at queue end instead of wrapping, autoplay sends `anchor`+history and ranks
+candidates by vibe (no same-artist prepend), `/api/vibe` keeps mix rank bonus with
+deterministic tie-breaks, genre conflicts dropped, seed ids validated, history in
+cache key; `best_search_hit` requires a title match; `track.id` no longer overwritten
+by resolved ids; failed-track entries clear only on successful playback.
+UI parity: fresh-install defaults now match upstream's solid look (opaque panels,
+no cover-bg, expanded sidebar, Top chart in home order + customizer), with an
+exact-match one-time migration for existing users (`riff_upstream_ui_v1`);
+`riff_custom_bg_enabled` is honored. Discord RPC: unix-socket transport
+(`$XDG_RUNTIME_DIR`/`$TMPDIR`/`/tmp`), dedup, honest backoff, ERROR thumbnail-less
+fallback, `artistInStatus`, payload sanitizing, `paused` presence.
+Builds: `.github/workflows/release-multiplatform.yml` builds Windows
+(NSIS/MSI), macOS (DMG/app, ARM+Intel) and Linux (deb/AppImage) on tags/manual
+dispatch; macOS signing is secret-gated (unsigned/ad-hoc otherwise).
+Startup hardening: window-show fallback shows unconditionally, tray failure no
+longer aborts startup, bind/start failures are logged to the app log.
+Known gaps unchanged: LAN-sync daemon, `/api/track-credits` (fallback credits),
+`/api/community-playlists`, macOS ffmpeg source, in-app updater is Windows-only.
+
 ## Status legend
 
 - ✅ Ported and working

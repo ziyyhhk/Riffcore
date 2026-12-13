@@ -739,8 +739,12 @@ pub async fn vibe(state: &Shared, body: &Value) -> Value {
         .get("avoid")
         .map(|v| format!("{:x}", simple_hash(&v.to_string())))
         .unwrap_or_else(|| "none".to_string());
+    let history_fingerprint = body
+        .get("history")
+        .map(|v| format!("{:x}", simple_hash(&v.to_string())))
+        .unwrap_or_else(|| "none".to_string());
     let cache_key = format!(
-        "disc:vibe:{}:{}:{}",
+        "disc:vibe:{}:{}:{}:{}",
         simple_hash(&format!(
             "{anchor_key}|{}|{}",
             body.get("mode").and_then(|v| v.as_str()).unwrap_or("foryou"),
@@ -750,6 +754,7 @@ pub async fn vibe(state: &Shared, body: &Value) -> Value {
                 .unwrap_or_else(|| "empty".to_string())
         )),
         avoid_fingerprint,
+        history_fingerprint,
         body.get("limit").and_then(|v| v.as_u64()).unwrap_or(10)
     );
     if !refresh {
@@ -971,7 +976,13 @@ pub async fn vibe(state: &Shared, body: &Value) -> Value {
     let seed_ids: Vec<(String, f64)> = futures_util::future::join_all(seed_futures)
         .await
         .into_iter()
-        .filter_map(|(id, weight)| id.map(|id| (id, weight)))
+        .filter_map(|(id, weight)| {
+            id.filter(|s| {
+                s.len() == 11
+                    && s.chars().all(|c| c.is_ascii_alphanumeric() || c == '-' || c == '_')
+            })
+            .map(|id| (id, weight))
+        })
         .collect();
 
     let mut candidates: Vec<(Value, f64)> = Vec::new();
@@ -984,8 +995,8 @@ pub async fn vibe(state: &Shared, body: &Value) -> Value {
         })
         .collect();
     for ((_id, weight), tracks) in seed_ids.iter().zip(futures_util::future::join_all(mix_futures).await) {
-        for track in tracks {
-            candidates.push((track, weight * 8.0));
+        for (rank, track) in tracks.into_iter().enumerate() {
+            candidates.push((track, weight * 8.0 + (24usize.saturating_sub(rank)) as f64));
         }
     }
 
@@ -1030,7 +1041,7 @@ pub async fn vibe(state: &Shared, body: &Value) -> Value {
                             let Ok(resp) = st.http().get(&top).send().await else { return out };
                             let Ok(j) = resp.json::<Value>().await else { return out };
                             let Some(items) = j.get("data").and_then(|d| d.as_array()) else { return out };
-                            for item in items {
+                            for (rank, item) in items.iter().enumerate() {
                                 let title = item.get("title").and_then(|v| v.as_str()).unwrap_or("");
                                 let duration = item.get("duration").and_then(|v| v.as_u64()).unwrap_or(0);
                                 let cover = deezer_cover_url(item);
@@ -1047,7 +1058,7 @@ pub async fn vibe(state: &Shared, body: &Value) -> Value {
                                     "youtube",
                                     "deezer",
                                     Some(explicit),
-                                ), weight * 6.0));
+                                ), weight * 6.0 + (10usize.saturating_sub(rank)) as f64));
                             }
                             out
                         }
@@ -1098,13 +1109,8 @@ pub async fn vibe(state: &Shared, body: &Value) -> Value {
                 vibe_bonus += 2.0 + weight.min(6.0) * 0.5;
             }
         }
-        let source = track.get("source").and_then(|v| v.as_str()).unwrap_or("");
-        let from_mix = source == "ytmix" || source == "ytmusic" || source.is_empty();
-        if genre_conflict && !from_mix {
-            continue;
-        }
         if genre_conflict {
-            vibe_bonus -= 12.0;
+            continue;
         }
         let mut bonus = score + vibe_bonus;
         if genre_match {
@@ -1129,7 +1135,17 @@ pub async fn vibe(state: &Shared, body: &Value) -> Value {
     }
 
     let mut picks: Vec<(Value, f64)> = scored.into_values().collect();
-    picks.sort_by(|a, b| b.1.partial_cmp(&a.1).unwrap_or(std::cmp::Ordering::Equal));
+    picks.sort_by(|a, b| {
+        b.1.partial_cmp(&a.1)
+            .unwrap_or(std::cmp::Ordering::Equal)
+            .then_with(|| {
+                let at = a.0.get("title").and_then(|v| v.as_str()).unwrap_or("");
+                let bt = b.0.get("title").and_then(|v| v.as_str()).unwrap_or("");
+                let aa = a.0.get("artist").and_then(|v| v.as_str()).unwrap_or("");
+                let ba = b.0.get("artist").and_then(|v| v.as_str()).unwrap_or("");
+                at.cmp(bt).then_with(|| aa.cmp(ba))
+            })
+    });
     let anchor_artist = anchor
         .as_ref()
         .and_then(|a| a.get("artist"))

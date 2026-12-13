@@ -121,6 +121,7 @@ fn best_search_hit<'a>(hits: &'a [Value], title: &str, artist: &str) -> Option<&
     let wanted_artist = match_key(artist);
     let mut best: Option<&'a Value> = None;
     let mut best_score = i32::MIN;
+    let mut best_title_match = false;
 
     for hit in hits {
         let hit_title_raw = hit.get("title").and_then(Value::as_str).unwrap_or("");
@@ -129,6 +130,7 @@ fn best_search_hit<'a>(hits: &'a [Value], title: &str, artist: &str) -> Option<&
         let hit_artist = match_key(hit_artist_raw);
         let mut score = 0i32;
 
+        let mut title_matched = false;
         if !wanted_title.is_empty()
             && !hit_title.is_empty()
             && (hit_title.contains(&wanted_title)
@@ -136,6 +138,7 @@ fn best_search_hit<'a>(hits: &'a [Value], title: &str, artist: &str) -> Option<&
                 || (!wanted_title_prefix.is_empty()
                     && hit_title.contains(&wanted_title_prefix)))
         {
+            title_matched = true;
             score += 4;
         }
         if !wanted_artist.is_empty()
@@ -164,11 +167,16 @@ fn best_search_hit<'a>(hits: &'a [Value], title: &str, artist: &str) -> Option<&
 
         if best.is_none() || score > best_score {
             best_score = score;
+            best_title_match = title_matched;
             best = Some(hit);
         }
     }
 
-    best
+    if best_title_match && best_score >= 4 {
+        best
+    } else {
+        None
+    }
 }
 
 fn json_ok(payload: Value) -> Response {
@@ -1049,9 +1057,21 @@ fn transcode_to_cache_sync(resolved_id: &str, input: &str) -> Option<PathBuf> {
     }
 }
 
+fn normalize_search_platform(platform: &str) -> String {
+    match platform.trim().to_ascii_lowercase().as_str() {
+        "yt" => "youtube".to_string(),
+        "youtube" => "youtube".to_string(),
+        "ytm" | "ytmusic" | "youtubemusic" => "ytmusic".to_string(),
+        "sc" | "soundcloud" => "soundcloud".to_string(),
+        "rifflibrary" | "riff_library" | "library" => "rifflibrary".to_string(),
+        "" => String::new(),
+        other => other.to_string(),
+    }
+}
+
 async fn search(State(state): State<Shared>, Query(q): Query<HashMap<String, String>>) -> Response {
     let query = qp(&q, "q");
-    let platform = qp(&q, "platform");
+    let platform = normalize_search_platform(&qp(&q, "platform"));
     let limit: usize = q.get("limit").and_then(|v| v.parse().ok()).unwrap_or(10).clamp(1, 24);
     if query.trim().is_empty() {
         return json_ok(json!({ "success": true, "tracks": [] }));
@@ -1148,6 +1168,17 @@ async fn search(State(state): State<Shared>, Query(q): Query<HashMap<String, Str
             Ok(_) => util::log_line("INFO", "soundcloud search returned no tracks; using yt-dlp"),
             Err(e) => util::log_line("WARN", &format!("{e}; using yt-dlp")),
         }
+    }
+
+    if platform.eq_ignore_ascii_case("youtube") {
+        let search_target = format!("ytsearch{}:{}", limit, query.trim());
+        return match ytdlp_search(&state, &search_target, "youtube").await {
+            Ok(tracks) => json_ok(json!({ "success": true, "tracks": tracks, "platform": "youtube" })),
+            Err(e) => {
+                util::log_line("WARN", &format!("youtube search failed: {e}"));
+                json_ok(json!({ "success": false, "tracks": [], "error": e, "platform": "youtube" }))
+            }
+        };
     }
 
     // Fast path: direct YouTube Music search. No child process, no Python startup.
@@ -2965,6 +2996,14 @@ async fn spotify_import(State(state): State<Shared>, Query(q): Query<HashMap<Str
 
 async fn playlist_import(State(state): State<Shared>, Query(q): Query<HashMap<String, String>>) -> Response {
     let url = qp(&q, "url");
+    let requested_platform = normalize_search_platform(&qp(&q, "platform"));
+    let track_platform: &str = if requested_platform.eq_ignore_ascii_case("soundcloud") || url.contains("soundcloud.com") {
+        "soundcloud"
+    } else if url.contains("music.youtube.com") {
+        "ytmusic"
+    } else {
+        "youtube"
+    };
     if parse_spotify_playlist_id(&url).is_some() {
         return spotify_import(State(state), Query(q)).await;
     }
@@ -2995,6 +3034,10 @@ async fn playlist_import(State(state): State<Shared>, Query(q): Query<HashMap<St
                 return None;
             }
             let title = item.get("title").and_then(|v| v.as_str()).unwrap_or("Unknown").to_string();
+            let title_lc = title.to_lowercase();
+            if title_lc.contains("deleted video") || title_lc.contains("private video") {
+                return None;
+            }
             let artist = item
                 .get("uploader")
                 .or_else(|| item.get("channel"))
@@ -3023,7 +3066,7 @@ async fn playlist_import(State(state): State<Shared>, Query(q): Query<HashMap<St
                 "thumbnail": thumb,
                 "cover": thumb,
                 "url": url,
-                "platform": "ytmusic",
+                "platform": track_platform,
             }))
         })
         .collect();

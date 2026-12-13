@@ -720,10 +720,15 @@ window.updateLyricsBadge = updateLyricsBadge;
   function startTvkBraccatoLoop() {
     stopTvkBraccatoLoop();
     if (!state.isTvKaraokeOpen || document.hidden) return;
+    let lastTickPerf = 0;
     const step = () => {
       tvkBraccatoRafId = 0;
       if (!state.isTvKaraokeOpen || document.hidden) return;
-      tickTvkBraccato();
+      const nowPerf = performance.now();
+      if (nowPerf - lastTickPerf >= 16) {
+        lastTickPerf = nowPerf;
+        tickTvkBraccato();
+      }
       tvkBraccatoRafId = requestAnimationFrame(step);
     };
     tvkBraccatoRafId = requestAnimationFrame(step);

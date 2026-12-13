@@ -802,7 +802,7 @@
     }
 
     setInterval(() => {
-      if (state && state.isPlaying) pushPlaybackSnapshotToMain();
+      if (state && state.isPlaying && !document.hidden && activeDevice) pushPlaybackSnapshotToMain();
     }, 2000);
 
     api.getInfo().then((info) => {

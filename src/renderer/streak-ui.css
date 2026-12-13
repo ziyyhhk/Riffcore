@@ -1,0 +1,170 @@
+/* Streak bar (RiffStreakUI). Vanilla CSS, all classes prefixed rs-. */
+.rs-bar {
+  --rs-bg: var(--md-sys-color-surface-container-solid, var(--md-sys-color-surface-container, #1E1F22));
+  --rs-border: var(--md-sys-color-outline-variant, #34363B);
+  --rs-text: var(--md-sys-color-on-surface-solid, var(--md-sys-color-on-surface, #E6E6E8));
+  --rs-muted: var(--md-sys-color-on-surface-variant-solid, var(--md-sys-color-on-surface-variant, #C9C9CE));
+
+  box-sizing: border-box;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  width: 100%;
+  max-width: 100%;
+  margin: 0 0 12px;
+  padding: 10px 14px 11px;
+  border: 1px solid var(--rs-border);
+  border-radius: 14px;
+  background: var(--rs-bg);
+  color: var(--rs-text);
+  font-family: inherit;
+}
+
+.rs-bar *,
+.rs-bar *::before,
+.rs-bar *::after {
+  box-sizing: border-box;
+}
+
+.rs-row {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 10px;
+  min-width: 0;
+}
+
+.rs-flame {
+  display: inline-flex;
+  flex: 0 0 auto;
+  align-items: center;
+  justify-content: center;
+  width: 26px;
+  height: 26px;
+}
+
+.rs-flame-svg {
+  display: block;
+  width: 24px;
+  height: 24px;
+}
+
+.rs--at-risk .rs-flame {
+  animation: rs-pulse 1.5s ease-in-out infinite;
+  transform-origin: 50% 85%;
+}
+
+.rs--dead .rs-flame-path {
+  fill: #878B91;
+}
+
+.rs--none .rs-flame-path {
+  fill: none;
+  stroke: #9AA0A6;
+}
+
+.rs-count-line {
+  display: inline-flex;
+  align-items: baseline;
+  gap: 5px;
+  white-space: nowrap;
+}
+
+.rs-count {
+  font-size: 20px;
+  font-weight: 700;
+  line-height: 1;
+  color: var(--rs-text);
+}
+
+.rs--dead .rs-count,
+.rs--none .rs-count {
+  font-weight: 600;
+  color: var(--rs-muted);
+}
+
+.rs-label {
+  font-size: 13px;
+  font-weight: 500;
+  line-height: 1;
+  letter-spacing: 0.01em;
+  color: var(--rs-muted);
+}
+
+.rs-status {
+  margin-left: auto;
+  max-width: 62%;
+  font-size: 13px;
+  font-weight: 500;
+  line-height: 1.35;
+  text-align: right;
+  color: var(--rs-muted);
+}
+
+.rs--active .rs-status,
+.rs--at-risk .rs-status {
+  font-weight: 600;
+  color: var(--rs-text);
+}
+
+.rs-track {
+  display: block;
+  height: 4px;
+  overflow: hidden;
+  border-radius: 999px;
+  background: rgba(128, 128, 128, 0.28);
+  background: color-mix(in srgb, var(--rs-text) 14%, transparent);
+}
+
+.rs-track-fill {
+  display: block;
+  width: 0;
+  height: 100%;
+  border-radius: inherit;
+  background: linear-gradient(90deg, #FB8C00, #FF5722);
+  transition: width 0.35s ease;
+}
+
+.rs--at-risk .rs-track {
+  background: rgba(245, 158, 11, 0.25);
+}
+
+.rs--at-risk .rs-track-fill {
+  background: #F59E0B;
+}
+
+.rs--dead .rs-track-fill,
+.rs--none .rs-track-fill {
+  background: #878B91;
+}
+
+@keyframes rs-pulse {
+  0%,
+  100% {
+    transform: scale(1);
+    opacity: 1;
+  }
+  50% {
+    transform: scale(1.12);
+    opacity: 0.82;
+  }
+}
+
+@media (max-width: 520px) {
+  .rs-status {
+    flex-basis: 100%;
+    max-width: none;
+    margin-left: 0;
+    text-align: left;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .rs--at-risk .rs-flame {
+    animation: none;
+  }
+
+  .rs-track-fill {
+    transition: none;
+  }
+}

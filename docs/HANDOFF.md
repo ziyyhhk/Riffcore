@@ -196,6 +196,31 @@ Release process used for v0.1.x: bump `version` in `package.json`, `src-tauri/Ca
      and 60 fps. LOW keeps audio/scripts running; it only trims caches. Do not "fix" it to NORMAL.
 29. `track-sources.json` caps at 5000 entries; `defaults-saved.json` (512 KB / 2000 keys) and the
      track-sources merge are tolerant of a corrupt file and never throw.
+30. Recap/Streak data comes ONLY from `riff_recap_log` (written by
+     `finalizeRecapSession` in `modules/audio.js` at ended/crossfade/track-switch/
+     beforeunload flush points, once per play session). `devsize_history` is
+     play-start intent with no listened-seconds — never feed it to recap-core
+     (returns ~0 plays) and never backfill it. `riff-wiring.js` mounts the UIs
+     with an explicit `historyProvider`; recap-ui's built-in fallback prefers
+     `state.playHistory`, which is wrong for the cores. Clear-history also
+     clears the recap log.
+31. Queue identity: `queue-core.js` must be loaded before `modules/audio.js`
+     (index.html script array) or all dedupe/rank calls silently no-op.
+     `playTrack` never overwrites `track.id` with a resolved YouTube id (use
+     `resolvedYtId`); sequential `playNext` stops at queue end (no wrap) —
+     repeat-one is `state.isRepeat` only. Failed-track entries are cleared on
+     successful playback, not at attempt time.
+32. Discord RPC (v0.1.37+) is Transport-based: Windows named pipes or unix
+     sockets (`$XDG_RUNTIME_DIR`/`$TMPDIR`/`/tmp` × `discord-ipc-0..9`).
+     HANDOFF #23/#24 above describe the pre-v0.1.37 design and are superseded:
+     dedup via `last_sent`, `Option<Instant>` backoff (never subtract
+     `Instant::now() - RECONNECT`, it panics near boot), READY timeout 5 s,
+     ERROR falls back once to a thumbnail-less activity. Renderer sends
+     `paused` and `artistInStatus`; backend honors both.
+33. Upstream-UI defaults migration (`riff_upstream_ui_v1` in utils.js) is
+     exact-match only: it rewrites `riff_ui_alpha`/`riff_adv_cover_bg`/
+     `riff_home_order` solely when they still equal the old shipped defaults.
+     Never blanket-reset user settings to fix the UI.
 30. `trim_working_sets()` (main.rs, inline FFI, deliberately NOT windows-sys features — enabling
      them rebuilds the whole dependency graph) empties the working set of this process tree via
      `K32EmptyWorkingSet` on minimize/close-to-tray. Never call it while visible: the page-in

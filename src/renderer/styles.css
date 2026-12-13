@@ -28880,6 +28880,11 @@ body:not(.mini) .artist-content-section {
   contain-intrinsic-size: auto 72px;
 }
 
+.track-row {
+  content-visibility: auto;
+  contain-intrinsic-size: auto 56px;
+}
+
 /* Settings panes are large; keep offscreen work cheap on low-end machines. */
 .settings-section,
 .modal-content {

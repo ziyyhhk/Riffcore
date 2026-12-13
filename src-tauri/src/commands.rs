@@ -307,6 +307,9 @@ pub fn restart_app(app: AppHandle) {
 /// or GitHub outage just logs and the app carries on.
 #[tauri::command]
 pub async fn install_update_if_newer(app: AppHandle, state: State<'_, Shared>) -> Result<String, String> {
+    if cfg!(not(windows)) {
+        return Err("in-app updates are only supported on Windows; download the new build from the Releases page".to_string());
+    }
     let url = "https://api.github.com/repos/ziyyhhk/riff-rust/releases/latest";
     let client = reqwest::Client::builder()
         .timeout(std::time::Duration::from_secs(30))
@@ -375,7 +378,10 @@ pub async fn install_update_if_newer(app: AppHandle, state: State<'_, Shared>) -
     if bytes.len() < 10_000_000 {
         return Err("update download implausibly small".to_string());
     }
-    if !sha256.is_empty() {
+    if sha256.is_empty() {
+        return Err("update aborted: release asset has no sha256 digest".to_string());
+    }
+    {
         use sha2::{Digest, Sha256};
         let hex: String = Sha256::digest(&bytes)
             .iter()

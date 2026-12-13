@@ -1,0 +1,226 @@
+name: Release Multiplatform
+
+# Multiplatform (Tauri v2) release build, alongside release.yml (Windows NSIS + Android).
+# - Push of a v* tag: publishes the GitHub Release (releaseDraft=false, prerelease=false).
+# - workflow_dispatch: creates a DRAFT release. Set the `tag` input (or dispatch from a
+#   v* tag ref) - without it `github.ref_name` (e.g. a branch name) is used as tagName.
+# macOS signing is optional: set APPLE_CERTIFICATE, APPLE_CERTIFICATE_PASSWORD and
+# APPLE_SIGNING_IDENTITY (plus APPLE_ID, APPLE_PASSWORD, APPLE_TEAM_ID for notarization)
+# for a signed/notarized build. Without them the macOS legs build ad-hoc/unsigned
+# (APPLE_SIGNING_IDENTITY=-) instead of failing on missing secrets.
+# NOTE: bundle.targets in src-tauri/tauri.conf.json must cover the bundles in
+# matrix.args below (nsis/msi, dmg/app, deb/appimage) or be "all"; the --bundles
+# args here override it per-leg, but local `npm run build` uses tauri.conf.json.
+
+on:
+  push:
+    tags:
+      - "v*"
+  workflow_dispatch:
+    inputs:
+      tag:
+        description: Release tag to create/use (empty = use the ref name)
+        required: false
+        default: ''
+        type: string
+
+permissions:
+  contents: write
+
+concurrency:
+  group: release-multiplatform-${{ github.ref }}
+  cancel-in-progress: false
+
+jobs:
+  release:
+    name: Release (${{ matrix.label }})
+    runs-on: ${{ matrix.platform }}
+    strategy:
+      # One OS leg failing (e.g. a retired runner label) must not cancel the others.
+      fail-fast: false
+      matrix:
+        include:
+          # Windows x86_64: NSIS installer + MSI.
+          # Windows-only smoke note: this is the only leg that can be smoke-tested
+          # meaningfully in CI-era terms - before publishing a tag release, manually
+          # smoke-test the NSIS/MSI installers on Windows (install/uninstall, WebView2
+          # boot, first launch). macOS/Linux legs are build-only here (no GUI run).
+          - platform: windows-latest
+            label: windows-x86_64
+            target: x86_64-pc-windows-msvc
+            args: --target x86_64-pc-windows-msvc --bundles nsis,msi
+
+          # macOS ARM64 (Apple Silicon): DMG + .app.
+          - platform: macos-14
+            label: macos-aarch64
+            target: aarch64-apple-darwin
+            args: --target aarch64-apple-darwin --bundles dmg,app
+
+          # macOS Intel x86_64: DMG + .app.
+          # NOTE: `macos-13` is GitHub's Intel label; if it is unavailable/retired
+          # (runner never picked up), switch this leg to `macos-15-intel` (successor
+          # Intel label) or drop it and ship ARM-only / a universal-apple-darwin build.
+          - platform: macos-13
+            label: macos-x86_64
+            target: x86_64-apple-darwin
+            args: --target x86_64-apple-darwin --bundles dmg,app
+
+          # Linux x86_64: .deb + AppImage (built on ubuntu-22.04 + WebKitGTK 4.1).
+          - platform: ubuntu-22.04
+            label: linux-x86_64
+            target: x86_64-unknown-linux-gnu
+            args: --target x86_64-unknown-linux-gnu --bundles deb,appimage
+
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 20
+          cache: npm
+
+      - name: Install Rust
+        uses: dtolnay/rust-toolchain@stable
+        with:
+          targets: ${{ matrix.target }}
+
+      - name: Cache cargo
+        uses: Swatinem/rust-cache@v2
+        with:
+          workspaces: src-tauri
+
+      - name: Install Linux dependencies
+        if: runner.os == 'Linux'
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y \
+            libwebkit2gtk-4.1-dev \
+            libgtk-3-dev \
+            librsvg2-dev \
+            libayatana-appindicator3-dev \
+            libxdo-dev \
+            libssl-dev \
+            clang \
+            build-essential \
+            curl \
+            wget \
+            file \
+            patchelf
+
+      # npm ci: lockfile-pinned equivalent of npm install (matches ci-build.yml/release.yml).
+      - name: Install dependencies
+        run: npm ci
+
+      # Explicit assemble per repo script. tauri.conf.json also sets this as
+      # beforeBuildCommand, so tauri-action runs it again during build (idempotent).
+      - name: Assemble frontend
+        run: npm run assemble
+
+      # `secrets` is not allowed in step `if:` conditions, so surface presence as an output.
+      - name: Detect macOS signing secrets
+        id: apple-signing
+        if: runner.os == 'macOS'
+        env:
+          APPLE_CERTIFICATE: ${{ secrets.APPLE_CERTIFICATE }}
+          APPLE_SIGNING_IDENTITY: ${{ secrets.APPLE_SIGNING_IDENTITY }}
+        shell: bash
+        run: |
+          if [ -n "$APPLE_CERTIFICATE" ] && [ -n "$APPLE_SIGNING_IDENTITY" ]; then
+            echo "has_signing=true" >> "$GITHUB_OUTPUT"
+            echo "::notice::macOS signing secrets present; signed build with tauri-action."
+          else
+            echo "has_signing=false" >> "$GITHUB_OUTPUT"
+            echo "::warning::APPLE_CERTIFICATE/APPLE_SIGNING_IDENTITY not set; building ad-hoc (APPLE_SIGNING_IDENTITY=-), unsigned/unnotarized. Gatekeeper will block first launch unless bypassed (right-click > Open, or xattr -dr com.apple.quarantine <app>)."
+          fi
+
+      - name: Build with Tauri Action (macOS, signed/notarized)
+        if: runner.os == 'macOS' && steps.apple-signing.outputs.has_signing == 'true'
+        uses: tauri-apps/tauri-action@v0
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          APPLE_CERTIFICATE: ${{ secrets.APPLE_CERTIFICATE }}
+          APPLE_CERTIFICATE_PASSWORD: ${{ secrets.APPLE_CERTIFICATE_PASSWORD }}
+          APPLE_SIGNING_IDENTITY: ${{ secrets.APPLE_SIGNING_IDENTITY }}
+          APPLE_ID: ${{ secrets.APPLE_ID }}
+          APPLE_PASSWORD: ${{ secrets.APPLE_PASSWORD }}
+          APPLE_TEAM_ID: ${{ secrets.APPLE_TEAM_ID }}
+        with:
+          tagName: ${{ inputs.tag || github.ref_name }}
+          releaseName: Riff Rust ${{ inputs.tag || github.ref_name }}
+          releaseBody: |-
+            Riff Rust ${{ inputs.tag || github.ref_name }}
+            Multiplatform Tauri v2 release (Windows NSIS/MSI, macOS DMG, Linux deb/AppImage).
+            Unsigned macOS builds may be blocked by Gatekeeper on first launch.
+          releaseDraft: ${{ github.event_name == 'workflow_dispatch' }}
+          prerelease: false
+          projectPath: ./src-tauri
+          args: ${{ matrix.args }}
+
+      # No signing secrets: ad-hoc identity only, no certificate env (an empty
+      # APPLE_CERTIFICATE is not passed to the bundler). continue-on-error so an
+      # unsigned-leg failure does not fail this job/the whole matrix (fail-fast
+      # is also false above); the warning step below surfaces it in the log.
+      - name: Build with Tauri Action (macOS, ad-hoc/unsigned)
+        id: tauri-unsigned
+        if: runner.os == 'macOS' && steps.apple-signing.outputs.has_signing != 'true'
+        continue-on-error: true
+        uses: tauri-apps/tauri-action@v0
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          APPLE_SIGNING_IDENTITY: '-'
+        with:
+          tagName: ${{ inputs.tag || github.ref_name }}
+          releaseName: Riff Rust ${{ inputs.tag || github.ref_name }}
+          releaseBody: |-
+            Riff Rust ${{ inputs.tag || github.ref_name }}
+            Multiplatform Tauri v2 release (Windows NSIS/MSI, macOS DMG, Linux deb/AppImage).
+            Unsigned macOS builds may be blocked by Gatekeeper on first launch.
+          releaseDraft: ${{ github.event_name == 'workflow_dispatch' }}
+          prerelease: false
+          projectPath: ./src-tauri
+          args: ${{ matrix.args }}
+
+      - name: Warn if unsigned macOS build failed
+        if: runner.os == 'macOS' && steps.tauri-unsigned.outcome == 'failure'
+        shell: bash
+        run: echo "::warning::Unsigned/ad-hoc macOS build failed (continue-on-error); other OS legs are unaffected. Check the tauri-action log above - this leg may have uploaded nothing."
+
+      - name: Build with Tauri Action
+        if: runner.os != 'macOS'
+        uses: tauri-apps/tauri-action@v0
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        with:
+          tagName: ${{ inputs.tag || github.ref_name }}
+          releaseName: Riff Rust ${{ inputs.tag || github.ref_name }}
+          releaseBody: |-
+            Riff Rust ${{ inputs.tag || github.ref_name }}
+            Multiplatform Tauri v2 release (Windows NSIS/MSI, macOS DMG, Linux deb/AppImage).
+            Unsigned macOS builds may be blocked by Gatekeeper on first launch.
+          releaseDraft: ${{ github.event_name == 'workflow_dispatch' }}
+          prerelease: false
+          projectPath: ./src-tauri
+          args: ${{ matrix.args }}
+
+      # Windows-only smoke note (listing only): confirms NSIS/MSI bundles were
+      # produced before artifact upload. Full install/launch smoke test stays manual.
+      - name: Smoke-check Windows bundle output
+        if: runner.os == 'Windows'
+        shell: pwsh
+        run: |
+          Get-ChildItem -Recurse "src-tauri/target/${{ matrix.target }}/release/bundle" -File |
+            Select-Object FullName, Length
+
+      # Backup artifact per OS (tauri-action above already uploads to the Release).
+      # warn (not error): a failed ad-hoc mac leg (continue-on-error) must not fail here.
+      - name: Upload bundle artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: riff-rust-${{ matrix.label }}-${{ github.run_number }}
+          path: |
+            src-tauri/target/**/bundle/nsis/*.exe
+            src-tauri/target/**/bundle/msi/*.msi
+            src-tauri/target/**/bundle/dmg/*.dmg
+            src-tauri/target/**/bundle/deb/*.deb
+            src-tauri/target/**/bundle/appimage/*.AppImage
+          if-no-files-found: warn

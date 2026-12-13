@@ -369,7 +369,14 @@ pub fn run() {
     util::log_line("INFO", &format!("first run: {first_run}"));
 
     // Embedded localhost API
-    let listener = std::net::TcpListener::bind("127.0.0.1:0").expect("bind embedded server");
+    let listener = match std::net::TcpListener::bind("127.0.0.1:0") {
+        Ok(listener) => listener,
+        Err(e) => {
+            util::log_line("PANIC", &format!("failed to bind embedded server on 127.0.0.1:0: {e}"));
+            eprintln!("Riff Rust failed to start: {e}");
+            std::process::exit(1);
+        }
+    };
     // Tokio's IOCP/mio registration expects the std listener in nonblocking mode.
     let _ = listener.set_nonblocking(true);
     let port = listener.local_addr().map(|a| a.port()).unwrap_or(0);
@@ -537,7 +544,7 @@ pub fn run() {
             let fallback = window.clone();
             std::thread::spawn(move || {
                 std::thread::sleep(Duration::from_secs(3));
-                if fallback.is_visible().map(|visible| !visible).unwrap_or(false) {
+                if fallback.is_visible().map(|visible| !visible).unwrap_or(true) {
                     let _ = fallback.show();
                 }
             });
@@ -548,9 +555,27 @@ pub fn run() {
             #[cfg(desktop)]
             {
                 let icon = tauri::image::Image::new_owned(include_bytes!("../icons/tray-32x32.rgba").to_vec(), 32, 32);
-                let show_i = tauri::menu::MenuItem::with_id(app, "show", "Show Riff Rust", true, None::<&str>)?;
-                let quit_i = tauri::menu::MenuItem::with_id(app, "quit", "Quit Riff Rust", true, None::<&str>)?;
-                let menu = tauri::menu::Menu::with_items(app, &[&show_i, &quit_i])?;
+                let show_i = match tauri::menu::MenuItem::with_id(app, "show", "Show Riff Rust", true, None::<&str>) {
+                    Ok(item) => item,
+                    Err(e) => {
+                        util::log_line("WARN", &format!("tray menu unavailable, continuing without tray: {e}"));
+                        return Ok(());
+                    }
+                };
+                let quit_i = match tauri::menu::MenuItem::with_id(app, "quit", "Quit Riff Rust", true, None::<&str>) {
+                    Ok(item) => item,
+                    Err(e) => {
+                        util::log_line("WARN", &format!("tray menu unavailable, continuing without tray: {e}"));
+                        return Ok(());
+                    }
+                };
+                let menu = match tauri::menu::Menu::with_items(app, &[&show_i, &quit_i]) {
+                    Ok(menu) => menu,
+                    Err(e) => {
+                        util::log_line("WARN", &format!("tray menu unavailable, continuing without tray: {e}"));
+                        return Ok(());
+                    }
+                };
                 let _ = tauri::tray::TrayIconBuilder::new()
                     .icon(icon)
                     .tooltip("Riff Rust")
@@ -657,6 +682,7 @@ pub fn run() {
             });
         }
         Err(e) => {
+            util::log_line("PANIC", &format!("Riff Rust failed to start: {e}"));
             eprintln!("Riff Rust failed to start: {e}");
             std::process::exit(1);
         }

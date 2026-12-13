@@ -141,7 +141,7 @@ window.HomeCache = HomeCache;
     try {
       const v = localStorage.getItem('riff_discord_rpc') ?? localStorage.getItem('devsize_discord_rpc');
       if (v === null || v === undefined) return true;
-      try { return JSON.parse(v) !== false; } catch (_) { return v !== '0' && v !== 'false'; }
+      try { const p = JSON.parse(v); return !(p === false || p === 0 || p === '0'); } catch (_) { return v !== '0' && v !== 'false'; }
     } catch (_) {
       return true;
     }
@@ -1657,7 +1657,7 @@ window.HomeCache = HomeCache;
   function renderFavoritesView() {
     document.querySelectorAll('#view-favorites #btn-save-community-playlist, #view-favorites .comm-save-lib-btn').forEach(node => node.remove());
     const query = el.favoritesSearchInput ? el.favoritesSearchInput.value.trim().toLowerCase() : '';
-    if (!query && !(el.favoritesTracksList && el.favoritesTracksList._isDraggingReorder)) {
+    if (!query && !(el.favoritesTracksList && el.favoritesTracksList._isDraggingReorder) && (state.favorites || []).length <= 60) {
       const favMainScrollEl = el.mainContent || document.getElementById('main-content') || document.querySelector('.main-content');
       if (favMainScrollEl) favMainScrollEl.scrollTop = 0;
       const favViewScrollEl = el.viewFavorites || document.getElementById('view-favorites');
