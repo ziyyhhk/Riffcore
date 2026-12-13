@@ -69,8 +69,11 @@ test('Braccato letter wave is disabled through the theme string', () => {
   assert.ok(view.includes('_riffBraccatoLetterWaveOff'), 'a per-element guard must prevent duplicate appends');
 });
 
-test('fullscreen translation text stays readable next to the original line', () => {
+test('fullscreen translation text keeps the upstream v0.8.2 size next to the original line', () => {
+  // Visual-parity decision (docs/ui-parity-notes.md): the fork's larger 0.8em
+  // translation size is user-visible, so upstream v0.8.2's 0.55em wins and
+  // this test now asserts upstream behavior instead of the fork override.
   const declarations = declarationsFor('.tv-karaoke-content .lyric-translation');
-  assert.ok(declarations.includes('font-size: 0.8em;'), 'fullscreen translation must be 0.8em of the line size');
-  assert.ok(!declarations.includes('font-size: 0.55em;'), 'the old tiny 0.55em fullscreen translation size must be gone');
+  assert.ok(declarations.includes('font-size: 0.55em;'), 'fullscreen translation must keep the upstream 0.55em size');
+  assert.ok(!declarations.includes('font-size: 0.8em;'), 'the fork-only 0.8em translation override must stay removed');
 });

@@ -88,13 +88,21 @@ test('decorative animations stop while idle or hidden', () => {
   );
 });
 
-test('settings categories do not animate the entire large section', () => {
+test('settings categories use the upstream v0.8.2 settingsIn animation', () => {
+  // Visual-parity decision (docs/ui-parity-notes.md): the category-switch
+  // fade/slide is user-visible motion, so upstream v0.8.2's settingsIn wins
+  // over the fork's animation:none perf shortcut and this test now asserts
+  // upstream behavior instead of the fork override.
   assert.ok(
-    styles.includes('.settings-section:not(.cat-hidden) { animation: none; }'),
-    'category switches must not repaint the whole section through settingsIn'
+    styles.includes('.settings-section:not(.cat-hidden) { animation: settingsIn'),
+    'category switches must run the upstream settingsIn animation'
   );
   assert.ok(
-    !styles.includes('.settings-section:not(.cat-hidden) { animation: settingsIn'),
-    'the measured settingsIn animation must stay removed from large category content'
+    styles.includes('@keyframes settingsIn'),
+    'the upstream settingsIn keyframes must be present'
+  );
+  assert.ok(
+    !styles.includes('.settings-section:not(.cat-hidden) { animation: none; }'),
+    'the fork-only animation:none override must stay removed'
   );
 });
