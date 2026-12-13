@@ -92,10 +92,17 @@ visually invisible, upstream look unchanged.
     `.lyrics-translate-picker*` (created by fork `modules/lyrics.js`) and
     `.top-recap-btn` (see 7).
 13. **Assets** — `assets/likedytm.png` was missing in the fork and was copied
-    from upstream v0.8.2 verbatim (hash-verified). Fork-branded
-    `assets/riff.svg`, `assets/01-default.svg`, `assets/icon.png` were
-    **kept** (test-locked Riff Rust marks, see 9); every other upstream asset
-    was already present and byte-identical. Fork-only assets
+    from upstream v0.8.2 verbatim (hash-verified). `assets/riff.svg` and
+    `assets/01-default.svg` were replaced with byte-identical upstream
+    v0.8.2 vectors (hash-verified): the fork copies were PNG-embedded
+    rasters, while upstream riff.svg is a real vector used by the upstream
+    recap banner logo and brand spots. Fork app icon `assets/icon.png`
+    (and riff-mark/emblem PNGs) remain the test-locked Riff Rust marks
+    (see 9); every other upstream asset was already byte-identical.
+    Fork-only assets (`assets/fonts/*`, `riff-rust-logo.png`, etc.) remain
+    in place. `test/branding-assets.test.js` was updated to assert the
+    upstream vectors for riff.svg/01-default.svg (rail/About/icon
+    assertions unchanged).
     (`assets/fonts/*`, `riff-rust-logo.png`, etc.) remain in place.
 
 ## Removed fork-only markup/CSS (restored to upstream)

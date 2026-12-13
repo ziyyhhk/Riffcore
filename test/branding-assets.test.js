@@ -7,20 +7,24 @@ const root = path.join(__dirname, '..');
 const readText = (rel) => fs.readFileSync(path.join(root, rel), 'utf8');
 const readBytes = (rel) => fs.readFileSync(path.join(root, rel));
 
-test('riff.svg embeds the Rust R logo as a self-contained SVG', () => {
+test('riff.svg is the upstream v0.8.2 vector mark', () => {
+  // Visual-parity decision (docs/ui-parity-notes.md): riff.svg is used as a
+  // real <img>/mask vector in upstream spots (recap banner logo, orbit/hero
+  // brand marks), so the upstream vector wins over the fork's earlier
+  // PNG-embedded raster embed; this test now asserts upstream behavior.
   const svg = readText(path.join('assets', 'riff.svg'));
 
   assert.match(svg.trimStart(), /^<svg[\s>]/, 'riff.svg must start with an <svg> tag');
   assert.ok(
-    svg.includes('data:image/png;base64,'),
-    'riff.svg must embed the logo as a base64 PNG data URI'
+    !svg.includes('data:image/png;base64,'),
+    'riff.svg must be a real vector, not a PNG-embedded raster'
   );
-  assert.match(svg, /viewBox="0 0 1024 1024"/, 'riff.svg must use the 1024x1024 logo viewBox');
-  assert.match(svg, /<image\b/, 'riff.svg must draw the embedded logo with an <image> element');
+  assert.match(svg, /viewBox="0 0 578 555"/, 'riff.svg must use the upstream v0.8.2 viewBox');
+  assert.ok(!/<image\b/.test(svg), 'riff.svg must not draw an embedded raster <image>');
 
   const refs = [...svg.matchAll(/(?:href|src)\s*=\s*["']([^"']+)["']/gi)].map((m) => m[1]);
   const external = refs.filter((ref) => !ref.startsWith('data:'));
-  assert.deepEqual(external, [], 'riff.svg must not reference the old external logo path');
+  assert.deepEqual(external, [], 'riff.svg must not reference external assets');
 });
 
 test('all primary Riff marks use the background-free R mark', () => {
@@ -31,9 +35,10 @@ test('all primary Riff marks use the background-free R mark', () => {
   }
 
   const homeIcon = readText(path.join('assets', '01-default.svg'));
-  assert.ok(homeIcon.includes('data:image/png;base64,'), '01-default.svg must embed the R mark');
-  assert.match(homeIcon, /<image\b/, '01-default.svg must draw the embedded R mark');
-  assert.equal(homeIcon, readText(path.join('assets', 'riff.svg')), 'the home and Riff marks must stay identical');
+  assert.match(homeIcon.trimStart(), /^<svg[\s>]/, '01-default.svg must be the upstream vector preset');
+  assert.ok(!homeIcon.includes('data:image/png;base64,'), '01-default.svg must not embed a PNG raster');
+  assert.ok(!/<image\b/.test(homeIcon), '01-default.svg must not draw an embedded raster <image>');
+  assert.notEqual(homeIcon, readText(path.join('assets', 'riff.svg')), 'the upstream home preset and Riff mark are distinct vectors');
 });
 
 test('library rail button uses the transparent R mark', () => {
