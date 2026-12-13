@@ -1101,9 +1101,18 @@ async fn search(State(state): State<Shared>, Query(q): Query<HashMap<String, Str
                 }
             }
         };
+        let sc_tracks_capped = async move {
+            match tokio::time::timeout(Duration::from_secs(8), sc_tracks_future).await {
+                Ok(result) => result,
+                Err(_) => {
+                    util::log_line("WARN", "soundcloud search timed out after 8s; continuing with YouTube Music results only");
+                    Ok(Vec::new())
+                }
+            }
+        };
         let (ytm_tracks, sc_tracks) = futures_util::future::join(
             ytm::search(&state.http(), query.trim(), limit),
-            sc_tracks_future,
+            sc_tracks_capped,
         )
         .await;
         let ytm_tracks = ytm_tracks.unwrap_or_default();

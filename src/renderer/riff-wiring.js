@@ -75,6 +75,7 @@
           historyProvider: readRecapLog,
           tzOffsetMin: tzOffsetMin,
           period: period,
+          minPlays: 3,
           autoShow: Boolean(period),
           onPlayTrack: playRecapTrack,
           onDismiss: function (dismissedPeriod) { markUpstreamSeen(dismissedPeriod || period); }
