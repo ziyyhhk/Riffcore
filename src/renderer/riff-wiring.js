@@ -1,8 +1,11 @@
-// Riff Rust wiring: mounts Monthly/Yearly Recap + listening Streak on the
-// upstream home layout, fed by the riff_recap_log recorder (modules/audio.js).
+// Riff Rust wiring: mounts listening Streak on the upstream home layout, fed
+// by the riff_recap_log recorder (modules/audio.js), and drives the upstream
+// v0.8.2 Recap (modules/ui.js openRiffRecapStory/showRecapInvite +
+// modules/audio.js computeRecapStats). The fork's custom RiffRecapUI is no
+// longer mounted here.
 // Upstream gating: yearly in Dec (and Jan 1-10 for last year), monthly on
 // days 1-5 for the previous month. Everything is guarded: if a core UI is
-// missing this file is a no-op.
+// missing this file is a no-op for that feature.
 (function () {
   'use strict';
 
@@ -31,53 +34,81 @@
     return null;
   }
 
-  function markUpstreamSeen(period) {
-    if (!period) return;
+  // Upstream seen keys are checked by modules/ui.js gating. After a one-time
+  // backfill the user has data worth showing, so forget any earlier seen /
+  // dismissed marker for the current period exactly that once (backfill's
+  // lastResult is only set on the run that actually wrote entries).
+  function clearSeenKeysAfterBackfill() {
     try {
-      let key = null;
-      if (period.type === 'year') key = 'riff_recap_seen_yearly_' + period.year;
-      else key = 'riff_recap_seen_monthly_' + period.year + '_' + (period.month - 1);
-      if (key) localStorage.setItem(key, '1');
+      const now = new Date();
+      const year = now.getFullYear();
+      const month0 = now.getMonth();
+      const prev = new Date(year, month0 - 1, 1);
+      const keys = [
+        // Upstream fixed yearly key (modules/ui.js getRecapSeenStorageKey)
+        // plus per-year variants written by the old fork wiring.
+        'riff_recap_seen_yearly_2026',
+        'riff_recap_seen_yearly_' + year,
+        'riff_recap_seen_yearly_' + (year - 1),
+        'riff_recap_seen_year_' + year,
+        'riff_recap_seen_yearly_' + prev.getFullYear(),
+        // Upstream monthly key uses the current month (0-based).
+        'riff_recap_seen_monthly_' + year + '_' + month0,
+        'riff_recap_seen_monthly_' + prev.getFullYear() + '_' + prev.getMonth(),
+        'riff_recap_seen_month_' + year + '_' + month0,
+        'riff_recap_seen_month_' + prev.getFullYear() + '_' + prev.getMonth(),
+        // Legacy fork recap-ui dismissal keys.
+        'riff_recap_dismissed_' + year,
+        'riff_recap_dismissed_' + prev.getFullYear() + '-' + String(prev.getMonth() + 1).padStart(2, '0'),
+        'riff_recap_dismissed_' + year + '-' + String(month0 + 1).padStart(2, '0')
+      ];
+      keys.forEach(function (key) { try { localStorage.removeItem(key); } catch (_) {} });
     } catch (_) {}
   }
 
-  function playRecapTrack(entry) {
-    try {
-      if (!entry) return;
-      var rawId = String(entry.trackId || entry.id || '');
-      var prefixed = rawId.match(/^([a-z]+):(.+)$/i);
-      var platform = String(entry.source || (prefixed ? prefixed[1] : 'ytmusic')).toLowerCase();
-      if (platform === 'youtube' || platform === 'yt') platform = 'ytmusic';
-      var id = prefixed && /^(ytmusic|youtube|yt|soundcloud|sc|local|tiktok)$/i.test(prefixed[1]) ? prefixed[2] : rawId;
-      var track = {
-        id: id,
-        resolvedYtId: platform === 'ytmusic' ? id : undefined,
-        title: entry.title || '',
-        artist: entry.artist || '',
-        album: entry.album || '',
-        duration: Number(entry.durationSec || entry.duration) || 0,
-        thumbnail: entry.cover || entry.thumbnail || '',
-        platform: platform || 'ytmusic',
-        source: platform || 'ytmusic'
-      };
-      if (typeof window.playTrack === 'function' && track.id) window.playTrack(track, [track], 0, 'recap');
-    } catch (_) {}
-  }
-
-  function recapPeriodForButton(now) {
-    var period = upstreamPeriod(now);
-    if (period && period.type === 'year') return period;
-    return { type: 'year', year: now.getFullYear() };
+  // Manual button always opens the yearly recap (previous fork behavior);
+  // computeRecapStats falls back to all log entries when the target year
+  // has none yet, so this stays populated year-round.
+  function recapPeriodForButton() {
+    return 'yearly';
   }
 
   function openRecap() {
     try {
-      if (!window.RiffRecapUI) return false;
-      var period = recapPeriodForButton(new Date());
-      if (typeof window.RiffRecapUI.open === 'function') return window.RiffRecapUI.open(period);
-      if (typeof window.RiffRecapUI.showRecap === 'function') return window.RiffRecapUI.showRecap(period);
+      if (typeof window.openRiffRecapStory !== 'function') return false;
+      return window.openRiffRecapStory(recapPeriodForButton());
     } catch (e) { console.warn('[RiffWiring] open recap failed', e); }
     return false;
+  }
+
+  // Upstream-style auto invite: Dec / Jan 1-10 -> yearly, days 1-5 ->
+  // previous month monthly, only when not already seen and log data exists.
+  // modules/ui.js runs the same check itself at 3.5s; showRecapInvite marks
+  // seen immediately, so whichever runs first shows the single banner.
+  function maybeShowRecapInvite() {
+    try {
+      if (typeof window.showRecapInvite !== 'function') return false;
+      var period = upstreamPeriod(new Date());
+      if (!period) return false;
+      if (readRecapLog().length === 0) return false;
+      var now = new Date();
+      var seen = false;
+      if (period.type === 'year') {
+        seen = Boolean(
+          localStorage.getItem('riff_recap_seen_yearly_2026') ||
+          localStorage.getItem('riff_recap_seen_yearly_' + period.year) ||
+          localStorage.getItem('riff_recap_seen_year_' + now.getFullYear())
+        );
+      } else {
+        seen = Boolean(
+          localStorage.getItem('riff_recap_seen_monthly_' + now.getFullYear() + '_' + now.getMonth()) ||
+          localStorage.getItem('riff_recap_seen_month_' + now.getFullYear() + '_' + now.getMonth())
+        );
+      }
+      if (seen) return false;
+      window.showRecapInvite(period.type === 'year' ? 'yearly' : 'monthly');
+      return true;
+    } catch (_) { return false; }
   }
 
   function ensureRecapButton() {
@@ -101,7 +132,7 @@
   var mounted = false;
   function mount() {
     if (mounted) return true;
-    var hasRecap = typeof window.RiffRecapUI === 'object' && window.RiffRecapUI;
+    var hasRecap = typeof window.openRiffRecapStory === 'function' && typeof window.showRecapInvite === 'function';
     var hasStreak = typeof window.RiffStreakUI === 'object' && window.RiffStreakUI;
     if (!hasRecap && !hasStreak) return false;
     mounted = true;
@@ -110,19 +141,11 @@
         window.RiffRecapBackfill.ensure();
       }
     } catch (_) {}
-    // If this install just got history backfilled, forget any earlier "Later"
-    // for the current period so the banner can actually appear once.
+    // If this install just got history backfilled, forget any earlier seen /
+    // dismissed marker for the current period so the banner can appear once.
     try {
       var backfill = window.RiffRecapBackfill;
-      if (backfill && backfill.lastResult) {
-        var backfillPeriod = upstreamPeriod(new Date());
-        if (backfillPeriod) {
-          var backfillKey = backfillPeriod.type === 'month'
-            ? backfillPeriod.year + '-' + String(backfillPeriod.month).padStart(2, '0')
-            : String(backfillPeriod.year);
-          localStorage.removeItem('riff_recap_dismissed_' + backfillKey);
-        }
-      }
+      if (backfill && backfill.lastResult) clearSeenKeysAfterBackfill();
     } catch (_) {}
     var tzOffsetMin = -new Date().getTimezoneOffset();
     if (hasStreak) {
@@ -137,20 +160,7 @@
       } catch (e) { console.warn('[RiffWiring] streak mount failed', e); }
     }
     if (hasRecap) {
-      var period = upstreamPeriod(new Date());
-      try {
-        window.RiffRecapUI.mount({
-          recapCore: window.RiffRecapCore,
-          streakCore: window.RiffStreakCore,
-          historyProvider: readRecapLog,
-          tzOffsetMin: tzOffsetMin,
-          period: period,
-          minPlays: 1,
-          autoShow: Boolean(period),
-          onPlayTrack: playRecapTrack,
-          onDismiss: function (dismissedPeriod) { markUpstreamSeen(dismissedPeriod || period); }
-        });
-      } catch (e) { console.warn('[RiffWiring] recap mount failed', e); }
+      try { maybeShowRecapInvite(); } catch (e) { console.warn('[RiffWiring] recap invite failed', e); }
     }
     ensureRecapButton();
     setTimeout(refresh, 800);
