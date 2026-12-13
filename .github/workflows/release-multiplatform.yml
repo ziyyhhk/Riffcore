@@ -51,16 +51,16 @@ jobs:
             args: --target x86_64-pc-windows-msvc --bundles nsis,msi
 
           # macOS ARM64 (Apple Silicon): DMG + .app.
-          - platform: macos-14
+          # `macos-latest` tracks GitHub's current ARM image; a pinned `macos-14`
+          # label is retired and the job gets cancelled before it is scheduled.
+          - platform: macos-latest
             label: macos-aarch64
             target: aarch64-apple-darwin
             args: --target aarch64-apple-darwin --bundles dmg,app
 
           # macOS Intel x86_64: DMG + .app.
-          # NOTE: `macos-13` is GitHub's Intel label; if it is unavailable/retired
-          # (runner never picked up), switch this leg to `macos-15-intel` (successor
-          # Intel label) or drop it and ship ARM-only / a universal-apple-darwin build.
-          - platform: macos-13
+          # `macos-13` is retired; `macos-15-intel` is its successor label.
+          - platform: macos-15-intel
             label: macos-x86_64
             target: x86_64-apple-darwin
             args: --target x86_64-apple-darwin --bundles dmg,app

@@ -1,6 +1,8 @@
 // Riff Recap banner + overlay (additive, self-contained). Vanilla JS, no deps.
 // Styles live in recap-ui.css; every class here is prefixed "rr-".
 // Contract: window.RiffRecapUI = { mount(opts), showRecap(period), hide(), shouldShow(period, storage) }
+//   open(period) is the manual entry point used by the "Recap" button: it opens
+//   the overlay even when the banner was dismissed or minPlays is not met.
 //   mount({ recapCore, streakCore, historyProvider, onPlayTrack, onDismiss,
 //           period?, minPlays?, storage?, autoShow? })
 //   recapCore       RiffRecapCore (or window.RiffRecapCore): computeRecap(history, period, opts?)
