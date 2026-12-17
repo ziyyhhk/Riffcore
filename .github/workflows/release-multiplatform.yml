@@ -216,7 +216,7 @@ jobs:
       - name: Upload bundle artifact
         uses: actions/upload-artifact@v4
         with:
-          name: riff-rust-${{ matrix.label }}-${{ github.run_number }}
+          name: riffcore-${{ matrix.label }}-${{ github.run_number }}
           path: |
             src-tauri/target/**/bundle/nsis/*.exe
             src-tauri/target/**/bundle/msi/*.msi

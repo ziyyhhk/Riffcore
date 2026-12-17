@@ -1568,7 +1568,7 @@ window.rememberWaveShown = window.rememberWaveShown || function(fresh) {};
     }
   }
 
-  // Riff Rust memory cap: keep prefetch small so the renderer does not hold
+  // Riffcore memory cap: keep prefetch small so the renderer does not hold
   // whole tracks in RAM (upstream v0.8.1 used 3 tracks / 40 MB / 14 MB).
   var RAM_PREFETCH_MAX_TRACKS = 1;
   var RAM_PREFETCH_MAX_BYTES = 12 * 1024 * 1024;
@@ -3634,7 +3634,7 @@ window.rememberWaveShown = window.rememberWaveShown || function(fresh) {};
     if (!(state._shufflePlayedIds instanceof Set)) state._shufflePlayedIds = new Set();
   }
 
-  // Riff Rust Smart Shuffle v2 picker. Unlike upstream's precomputed shuffle
+  // Riffcore Smart Shuffle v2 picker. Unlike upstream's precomputed shuffle
   // order, this picks randomly from the eligible pool while avoiding the
   // current artist and spreading the last few artists apart.
   function pickSmartShuffleV2Index(pool, list, currentTrack) {
@@ -4156,7 +4156,7 @@ window.rememberWaveShown = window.rememberWaveShown || function(fresh) {};
         if (state.queue.length === 0) return;
         if (nextIdx < 0) {
           if (state.smartShuffle) {
-            // Riff Rust Smart Shuffle v2: random pick with artist spreading,
+            // Riffcore Smart Shuffle v2: random pick with artist spreading,
             // independent of upstream's precomputed shuffle order.
             if (pool.length === 0) {
               state._shufflePlayedIndices.clear();

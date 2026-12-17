@@ -1,4 +1,4 @@
-// Riff Rust bridge: replaces Electron's preload (window.electronAPI) with
+// Riffcore bridge: replaces Electron's preload (window.electronAPI) with
 // Tauri IPC + the embedded localhost API. Loaded before app.js.
 // Boot payload (token, port, storage snapshot) is injected by the Rust side
 // via initialization_script at page load.
@@ -337,11 +337,11 @@
     // renders, but report honestly that the Rust build has no sync daemon.
     lanSync: {
       updatePlaybackState: () => {},
-      handoffToDevice: () => Promise.resolve({ ok: false, error: 'LAN sync unavailable in Riff Rust' }),
-      pullFromDevice: () => Promise.resolve({ ok: false, error: 'LAN sync unavailable in Riff Rust' }),
+      handoffToDevice: () => Promise.resolve({ ok: false, error: 'LAN sync unavailable in Riffcore' }),
+      pullFromDevice: () => Promise.resolve({ ok: false, error: 'LAN sync unavailable in Riffcore' }),
       scanDevices: () => Promise.resolve({ localIp: '', port: 48321, devices: [] }),
-      connectIp: () => Promise.resolve({ ok: false, error: 'LAN sync unavailable in Riff Rust' }),
-      mergeWithDevice: () => Promise.resolve({ ok: false, error: 'LAN sync unavailable in Riff Rust' }),
+      connectIp: () => Promise.resolve({ ok: false, error: 'LAN sync unavailable in Riffcore' }),
+      mergeWithDevice: () => Promise.resolve({ ok: false, error: 'LAN sync unavailable in Riffcore' }),
       onStateRequest: () => {},
       replyState: () => {},
       onRemoteHandoff: () => {},

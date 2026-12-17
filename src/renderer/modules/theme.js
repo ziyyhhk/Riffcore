@@ -1561,7 +1561,7 @@ window.currentWaveFocusedIndex = currentWaveFocusedIndex;
   document.querySelectorAll('#setting-riff-library .riff-beta-badge, #setting-riff-library-streaming .riff-beta-badge').forEach(b => b.remove());
 
 
-  // Riff Rust addition: pause the decorative background video whenever the
+  // Riffcore addition: pause the decorative background video whenever the
   // app is idle (settings open, unfocused, audio paused, TV karaoke) and
   // export the sync so fork ui.js can call it from the settings modal.
   // Upstream only pauses on document.hidden / perf mode.

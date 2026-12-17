@@ -1,13 +1,13 @@
 [package]
-name = "riff-rust"
+name = "riffcore"
 version = "0.1.39"
-description = "Riff Rust - a fast, low-memory desktop music player, rebuilt in Rust"
-authors = ["rootscripts", "Riff Rust contributors"]
+description = "Riffcore - a fast, low-memory desktop music player, rebuilt in Rust"
+authors = ["rootscripts", "Riffcore contributors"]
 edition = "2021"
-default-run = "riff-rust"
+default-run = "riffcore"
 
 [lib]
-name = "riff_rust"
+name = "riffcore"
 crate-type = ["staticlib", "cdylib", "rlib"]
 
 [build-dependencies]

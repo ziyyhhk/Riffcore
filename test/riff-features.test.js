@@ -25,13 +25,13 @@ test('renderer RAM prefetch is capped for low memory', () => {
   assert.ok(audio.includes('RAM_PREFETCH_SINGLE_CAP = 10 * 1024 * 1024'));
 });
 
-test('boot port is initialized synchronously and branding is Riff Rust', () => {
+test('boot port is initialized synchronously and branding is Riffcore', () => {
   assert.ok(state.includes('serverPort: (window.__RIFF_BOOT__ && window.__RIFF_BOOT__.port)'));
   assert.ok(ui.includes('serverPort: (window.__RIFF_BOOT__ && window.__RIFF_BOOT__.port) || 38472'));
   assert.ok(!ui.includes('serverPort: 38472,'), 'hardcoded 38472 must not override the boot port');
   assert.ok(ui.includes('Support the original Creator'));
   assert.ok(!html.includes('aria-label="Riff"'));
-  assert.ok(html.includes('aria-label="Riff Rust"'));
+  assert.ok(html.includes('aria-label="Riffcore"'));
   assert.ok(!ui.includes('Support me!'));
 });
 

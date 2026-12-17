@@ -13,7 +13,7 @@
 // These tests run the real storage-shim.js in a vm with a fake IndexedDB
 // whose backing Map survives a simulated restart (unless wiped), and a fake
 // electronAPI capturing every storageSaveBatch/storageSaveSync call — i.e.
-// exactly what would land in %LOCALAPPDATA%\Riff Rust\storage.json.
+// exactly what would land in %LOCALAPPDATA%\Riffcore\storage.json.
 const test = require('node:test');
 const assert = require('node:assert/strict');
 const fs = require('node:fs');

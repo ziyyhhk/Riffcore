@@ -1,13 +1,13 @@
 {
-  "name": "riff-rust",
+  "name": "riffcore",
   "version": "0.1.39",
   "private": true,
-  "productName": "Riff Rust",
-  "description": "Riff Rust - a fast, low-memory desktop music player for YouTube Music, SoundCloud and local files, rebuilt in Rust (Tauri). Fork of Riff (MIT).",
-  "homepage": "https://github.com/ziyyhhk/riff-rust",
+  "productName": "Riffcore",
+  "description": "Riffcore - a fast, low-memory desktop music player for YouTube Music, SoundCloud and local files, rebuilt in Rust (Tauri). Fork of Riff (MIT).",
+  "homepage": "https://github.com/ziyyhhk/Riffcore",
   "repository": {
     "type": "git",
-    "url": "https://github.com/ziyyhhk/riff-rust"
+    "url": "https://github.com/ziyyhhk/Riffcore"
   },
   "license": "MIT",
   "scripts": {

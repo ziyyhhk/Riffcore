@@ -25,7 +25,7 @@ use crate::ytm;
 
 pub type Shared = Arc<AppState>;
 
-const NOT_PORTED: &str = "not yet ported in Riff Rust v0.1";
+const NOT_PORTED: &str = "not yet ported in Riffcore v0.1";
 
 /// Tag metadata for cached MP3s, so the offline list shows real titles instead
 /// of bare video ids. Keyed by full path; entries older than 10 minutes are

@@ -334,7 +334,7 @@ if (!window._riffExactFetch && typeof window.fetch === 'function') {
     isRepeat: (localStorage.getItem('riff_repeat_mode') || (localStorage.getItem('riff_repeat') === '1' ? 'all' : 'off')) === 'one',
     isRepeatAll: (localStorage.getItem('riff_repeat_mode') || (localStorage.getItem('riff_repeat') === '1' ? 'all' : 'off')) === 'all',
     isShuffle: localStorage.getItem('riff_shuffle') === '1',
-    // Riff Rust Smart Shuffle v2: separate from upstream shuffle, artist-aware.
+    // Riffcore Smart Shuffle v2: separate from upstream shuffle, artist-aware.
     smartShuffle: localStorage.getItem('riff_smart_shuffle') === '1',
     _smartShuffleArtists: [],
     isAutoRemix: false,
@@ -6325,7 +6325,7 @@ function bindCoverHoldZoom(wrapEl) {
     });
   }
 
-  // Riff Rust Smart Shuffle v2: independent mode that reuses the random
+  // Riffcore Smart Shuffle v2: independent mode that reuses the random
   // next-track path but avoids the current artist and spreads recent ones.
   function syncSmartShuffleButtons() {
     const on = Boolean(state.smartShuffle);
@@ -7269,7 +7269,7 @@ function bindCoverHoldZoom(wrapEl) {
     item.id = 'setting-riff-home-icon';
     item.innerHTML = `
       <div class="setting-item-top" style="align-items: center;">
-        <span class="setting-name" data-i18n>Riff Rust logo on Home button</span>
+        <span class="setting-name" data-i18n>Riffcore logo on Home button</span>
         <button type="button" class="effect-switch-btn ${isRiff ? 'active' : ''}" id="btn-setting-riff-home-icon">
           <span class="thumb"></span>
         </button>
@@ -7562,7 +7562,7 @@ function bindCoverHoldZoom(wrapEl) {
         </div>
         <div class="support-me-content">
           <span class="support-me-title setting-name">Support the original Creator</span>
-          <span class="support-me-desc setting-hint">Riff Rust is a fork of the original player by rootless. If you enjoy it, a small tip helps the original creator keep the project going!</span>
+          <span class="support-me-desc setting-hint">Riffcore is a fork of the original player by rootless. If you enjoy it, a small tip helps the original creator keep the project going!</span>
           <div class="support-me-actions">
             <a href="https://ko-fi.com/rootlesszen/" target="_blank" rel="noopener noreferrer" class="btn-pill-primary support-me-btn" id="btn-support-buy-coffee" style="text-decoration: none !important; border: none !important; outline: none !important;">
               <svg width="16" height="16" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true" style="flex-shrink:0;">
@@ -9014,7 +9014,7 @@ function bindCoverHoldZoom(wrapEl) {
     document.querySelectorAll(`style[data-plugin="${p.file}"]`).forEach((n) => n.remove());
     const hadStop = !!(entry && entry.stop);
     loadedPlugins.delete(p.file);
-    if (!silent && !hadStop) showToast(`Restart Riff Rust to fully unload "${p.name}"`, 'info');
+    if (!silent && !hadStop) showToast(`Restart Riffcore to fully unload "${p.name}"`, 'info');
   }
   var pluginsCache = [];
   function renderPluginCards() {

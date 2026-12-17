@@ -373,7 +373,7 @@ pub fn run() {
         Ok(listener) => listener,
         Err(e) => {
             util::log_line("PANIC", &format!("failed to bind embedded server on 127.0.0.1:0: {e}"));
-            eprintln!("Riff Rust failed to start: {e}");
+            eprintln!("Riffcore failed to start: {e}");
             std::process::exit(1);
         }
     };
@@ -505,7 +505,7 @@ pub fn run() {
             // Keep wry's default feature disables explicitly (this flag overrides them).
             #[cfg(any(target_os = "android", target_os = "ios"))]
             let window = tauri::WebviewWindowBuilder::new(app, "main", tauri::WebviewUrl::App(start_url.into()))
-                .title("Riff Rust")
+                .title("Riffcore")
                 .visible(true)
                 .background_color(bg)
                 .initialization_script(&boot)
@@ -514,7 +514,7 @@ pub fn run() {
             #[cfg(not(any(target_os = "android", target_os = "ios")))]
             let window = tauri::WebviewWindowBuilder::new(app, "main", tauri::WebviewUrl::App(start_url.into()))
                 .additional_browser_args("--renderer-process-limit=1 --disable-gpu-rasterization --disable-features=msWebOOUI,msPdfOOUI,msSmartScreenProtection --disable-background-networking --disable-component-update --disable-domain-reliability --no-pings --js-flags=--expose-gc")
-                .title("Riff Rust")
+                .title("Riffcore")
                 .inner_size(win_w, win_h)
                 .position(win_x, win_y)
                 .min_inner_size(800.0, 540.0)
@@ -555,14 +555,14 @@ pub fn run() {
             #[cfg(desktop)]
             {
                 let icon = tauri::image::Image::new_owned(include_bytes!("../icons/tray-32x32.rgba").to_vec(), 32, 32);
-                let show_i = match tauri::menu::MenuItem::with_id(app, "show", "Show Riff Rust", true, None::<&str>) {
+                let show_i = match tauri::menu::MenuItem::with_id(app, "show", "Show Riffcore", true, None::<&str>) {
                     Ok(item) => item,
                     Err(e) => {
                         util::log_line("WARN", &format!("tray menu unavailable, continuing without tray: {e}"));
                         return Ok(());
                     }
                 };
-                let quit_i = match tauri::menu::MenuItem::with_id(app, "quit", "Quit Riff Rust", true, None::<&str>) {
+                let quit_i = match tauri::menu::MenuItem::with_id(app, "quit", "Quit Riffcore", true, None::<&str>) {
                     Ok(item) => item,
                     Err(e) => {
                         util::log_line("WARN", &format!("tray menu unavailable, continuing without tray: {e}"));
@@ -578,7 +578,7 @@ pub fn run() {
                 };
                 let _ = tauri::tray::TrayIconBuilder::new()
                     .icon(icon)
-                    .tooltip("Riff Rust")
+                    .tooltip("Riffcore")
                     .menu(&menu)
                     .on_menu_event(|app, event| {
                         match event.id().as_ref() {
@@ -682,8 +682,8 @@ pub fn run() {
             });
         }
         Err(e) => {
-            util::log_line("PANIC", &format!("Riff Rust failed to start: {e}"));
-            eprintln!("Riff Rust failed to start: {e}");
+            util::log_line("PANIC", &format!("Riffcore failed to start: {e}"));
+            eprintln!("Riffcore failed to start: {e}");
             std::process::exit(1);
         }
     }

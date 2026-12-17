@@ -1,5 +1,5 @@
 ﻿<p align="center">
-  <img src="docs/img/readme-hero.png?v=4" alt="Riff Rust, a desktop music player and audio suite for YouTube Music, SoundCloud, and local files" width="100%">
+  <img src="docs/img/readme-hero.png?v=4" alt="Riffcore, a desktop music player and audio suite for YouTube Music, SoundCloud, and local files" width="100%">
 </p>
 
 <p align="center">
@@ -7,13 +7,13 @@
 </p>
 
 <h1 align="center">
-  <img src="docs/img/emoj2i.gif" width="48" height="48" align="absmiddle" alt="emoji">&nbsp;Riff Rust
+  <img src="docs/img/emoj2i.gif" width="48" height="48" align="absmiddle" alt="emoji">&nbsp;Riffcore
 </h1>
 
 > **DONT FORGET TO SUPPORT THE REAL CREATORS.**
-> Riff Rust is a community fork, not the official Riff project. Please [support the original creator on Ko-fi](https://ko-fi.com/rootlesszen/) and check out the work of the [Riff creator and contributors](https://github.com/rootscripts/riff).
+> Riffcore is a community fork, not the official Riff project. Please [support the original creator on Ko-fi](https://ko-fi.com/rootlesszen/) and check out the work of the [Riff creator and contributors](https://github.com/rootscripts/riff).
 
-> **Riff Rust** is a from scratch [Rust + Tauri](https://tauri.app) rebuild of [Riff](https://github.com/rootscripts/riff) (Electron + vanilla JavaScript, MIT).
+> **Riffcore** is a from scratch [Rust + Tauri](https://tauri.app) rebuild of [Riff](https://github.com/rootscripts/riff) (Electron + vanilla JavaScript, MIT).
 > Same UI, rebuilt backend: a native WebView instead of bundled Chromium, and a Rust HTTP API on localhost instead of a Node server, aiming for far lower RAM and CPU use.
 > It is **not** affiliated with the upstream Riff team; it is a community rebuild. Feature parity is a work in progress, see [PORTING.md](docs/PORTING.md) for the exact status of every feature.
 > Original Riff copyright belongs to its authors; this fork remains MIT licensed (see [LICENSE](LICENSE)).
@@ -24,7 +24,7 @@
 </p>
 
 <p align="center">
-  <a href="https://github.com/ziyyhhk/riff-rust/releases">
+  <a href="https://github.com/ziyyhhk/Riffcore/releases">
     <img src="https://img.shields.io/badge/Download-C9A3F2?style=for-the-badge&logo=download&logoColor=1E1A2B" height="40" alt="Download">
   </a>
   &nbsp;
@@ -43,9 +43,9 @@
 </p>
 
 <p align="center">
-  <a href="https://github.com/ziyyhhk/riff-rust/stargazers"><img src="https://img.shields.io/github/stars/ziyyhhk/riff-rust?style=flat-square&labelColor=16191C&color=CAD3F5" alt="Stars"></a>
-  <a href="https://github.com/ziyyhhk/riff-rust/commits/main"><img src="https://img.shields.io/github/last-commit/ziyyhhk/riff-rust?style=flat-square&labelColor=16191C&color=94C9FF" alt="Last Commit"></a>
-  <a href="https://github.com/ziyyhhk/riff-rust/blob/main/LICENSE"><img src="https://img.shields.io/github/license/ziyyhhk/riff-rust?style=flat-square&labelColor=16191C&color=8EEDD8" alt="License"></a>
+  <a href="https://github.com/ziyyhhk/Riffcore/stargazers"><img src="https://img.shields.io/github/stars/ziyyhhk/Riffcore?style=flat-square&labelColor=16191C&color=CAD3F5" alt="Stars"></a>
+  <a href="https://github.com/ziyyhhk/Riffcore/commits/main"><img src="https://img.shields.io/github/last-commit/ziyyhhk/Riffcore?style=flat-square&labelColor=16191C&color=94C9FF" alt="Last Commit"></a>
+  <a href="https://github.com/ziyyhhk/Riffcore/blob/main/LICENSE"><img src="https://img.shields.io/github/license/ziyyhhk/Riffcore?style=flat-square&labelColor=16191C&color=8EEDD8" alt="License"></a>
 </p>
 
 > [!IMPORTANT]
@@ -57,11 +57,11 @@
 > * Please do not open issues requesting to enable PRs.
 > * We do not accept any users to our core team.
 
-## What is Riff Rust?
+## What is Riffcore?
 
-Riff Rust is an open source, telemetry free desktop music app and player for **Windows**. It unifies playback across **YouTube Music**, **YouTube**, **SoundCloud**, and offline local media into a single high performance interface without ads, subscriptions, or login constraints.
+Riffcore is an open source, telemetry free desktop music app and player for **Windows**. It unifies playback across **YouTube Music**, **YouTube**, **SoundCloud**, and offline local media into a single high performance interface without ads, subscriptions, or login constraints.
 
-Riff Rust ships no Chromium runtime. It renders in the OS WebView2 and serves a native Rust API on `127.0.0.1`, replacing the Node server and Electron shell downstream of the upstream Riff project. The result is the exact same interface, with far less RAM and CPU pressure, and a single small installer. Project code is distributed under the **MIT license**; all configuration, cached streams, and playback history remain strictly on the local machine.
+Riffcore ships no Chromium runtime. It renders in the OS WebView2 and serves a native Rust API on `127.0.0.1`, replacing the Node server and Electron shell downstream of the upstream Riff project. The result is the exact same interface, with far less RAM and CPU pressure, and a single small installer. Project code is distributed under the **MIT license**; all configuration, cached streams, and playback history remain strictly on the local machine.
 
 ## Core Features
 
@@ -76,11 +76,11 @@ Riff Rust ships no Chromium runtime. It renders in the OS WebView2 and serves a 
 * **Fullscreen mode** with fancy lyrics animation
 * **Albums**: see all of your favorite artist albums
 * **Customization**: built in theme editor, configure everything, and a CSS editor, with animated backgrounds and interface opacity sliders
-* **Plugins**: add a plugin to change how Riff Rust works, or add new functionality entirely
+* **Plugins**: add a plugin to change how Riffcore works, or add new functionality entirely
 
 ## Built in Audio Suite
 
-Riff Rust includes an integrated audio engineering toolkit accessible directly within the player interface:
+Riffcore includes an integrated audio engineering toolkit accessible directly within the player interface:
 
 ### Visual Audio Editor
 * **Lossless trimming**: define start and end boundaries to trim tracks without transcoding loss
@@ -104,7 +104,7 @@ Riff Rust includes an integrated audio engineering toolkit accessible directly w
 
 ## Material Design 3 Expressive UI
 
-Riff Rust implements the Material Design 3 (M3 Expressive) specification:
+Riffcore implements the Material Design 3 (M3 Expressive) specification:
 
 * **Dynamic color extraction**: generates responsive UI tonal palettes on the fly based on the dominant and secondary hues of active album art
 * **Deep UI customization**: configurable banner backdrops, mesh gradients, blur filters, and typography controls
@@ -128,11 +128,11 @@ Migrate existing music libraries between platforms in a single operation:
 
 ## Download and install
 
-Pre built binaries are available on the [Releases page](https://github.com/ziyyhhk/riff-rust/releases).
+Pre built binaries are available on the [Releases page](https://github.com/ziyyhhk/Riffcore/releases).
 
 Standard releases include all necessary dependencies (bundled yt-dlp and ffmpeg binaries). No secondary runtime configuration is required.
 
-On Windows, the installer lets you choose the installation directory. Uninstalling Riff Rust does not delete your application data.
+On Windows, the installer lets you choose the installation directory. Uninstalling Riffcore does not delete your application data.
 
 ### What you get
 
@@ -148,7 +148,7 @@ macOS and Linux builds are produced by the multiplatform release workflow (`.git
 Requires [Node.js 18+](https://nodejs.org), the [Rust toolchain](https://rustup.rs), and the Tauri platform prerequisites (on Windows: WebView2, already present on Windows 10 and 11).
 
 ```bash
-git clone https://github.com/ziyyhhk/riff-rust
+git clone https://github.com/ziyyhhk/Riffcore
 cd riff-rust
 npm install
 npm run assemble   # flatten src/renderer + assets + vendor into web/
@@ -161,35 +161,35 @@ The exact bundle produced depends on the host platform; on Windows the output is
 
 ## Memory usage
 
-Riff Rust embeds WebView2, i.e. Chromium with extra steps. It ships no bundled Chromium, but it pays for the OS WebView2 process group (browser + renderer + GPU + audio service), so the floor is the browser, not this app's code. Measure the whole tree, not just the exe: `npm run measure` prints root and tree working set, peak private bytes and CPU. On 0.1.22 idling at the home screen on this machine, the main `riff-rust.exe` process sits around 3 to 6 MB and the whole WebView2 tree roughly 20 to 50 MB depending on what the home feed cached. Loading and playback spike higher and then settle; hiding the window or minimizing to the tray trims working sets. A guaranteed under-20 MB whole tree is not a realistic claim for any WebView2 app; the app process itself is a few MB. The real wins are startup time, installer size, and background CPU (decorations and visualizers throttle hard when the window is hidden or in the tray).
+Riffcore embeds WebView2, i.e. Chromium with extra steps. It ships no bundled Chromium, but it pays for the OS WebView2 process group (browser + renderer + GPU + audio service), so the floor is the browser, not this app's code. Measure the whole tree, not just the exe: `npm run measure` prints root and tree working set, peak private bytes and CPU. On 0.1.22 idling at the home screen on this machine, the main `riff-rust.exe` process sits around 3 to 6 MB and the whole WebView2 tree roughly 20 to 50 MB depending on what the home feed cached. Loading and playback spike higher and then settle; hiding the window or minimizing to the tray trims working sets. A guaranteed under-20 MB whole tree is not a realistic claim for any WebView2 app; the app process itself is a few MB. The real wins are startup time, installer size, and background CPU (decorations and visualizers throttle hard when the window is hidden or in the tray).
 
 ## FAQ
 
-**Is Riff Rust free?**
-Yes. Riff Rust is free software published under the permissive MIT license. There are no subscriptions, paywalls, or premium tiers.
+**Is Riffcore free?**
+Yes. Riffcore is free software published under the permissive MIT license. There are no subscriptions, paywalls, or premium tiers.
 
-**Does Riff Rust display advertisements?**
+**Does Riffcore display advertisements?**
 No. Streams from YouTube Music, YouTube, and SoundCloud are resolved directly and play without advertisements.
 
 **Is an account or sign in required?**
-No account is required for playback or public playlist imports. Optional Google sign in lets you import your own YouTube likes and playlists; Riff Rust uses Google OAuth and the YouTube Data API for that feature. Telemetry and analytic tracking are strictly omitted.
+No account is required for playback or public playlist imports. Optional Google sign in lets you import your own YouTube likes and playlists; Riffcore uses Google OAuth and the YouTube Data API for that feature. Telemetry and analytic tracking are strictly omitted.
 
 **Which operating systems are supported?**
 Windows 10 and 11 (primary), plus macOS and Linux builds from the multiplatform release workflow (unsigned on macOS unless signing secrets are set; Linux needs WebKitGTK 4.1-era system libraries at runtime).
 
-**Can Riff Rust function as an offline local music player?**
-Yes. Riff Rust natively indexes local audio files (including lossless FLAC, WAV, MP3, and OGG), reads standard metadata tags and embedded artwork, and manages playlists without altering the underlying disk files.
+**Can Riffcore function as an offline local music player?**
+Yes. Riffcore natively indexes local audio files (including lossless FLAC, WAV, MP3, and OGG), reads standard metadata tags and embedded artwork, and manages playlists without altering the underlying disk files.
 
-**Can I use Riff Rust entirely offline?**
+**Can I use Riffcore entirely offline?**
 Yes. Downloaded tracks, saved audio segments, and indexed local libraries function without an internet connection.
 
 **How does playlist migration work?**
-Paste any public Spotify, Apple Music, Deezer, YouTube Music, or SoundCloud playlist link. Riff Rust extracts track titles and artists, resolves streams on your active platform, and saves the result as an editable local playlist.
+Paste any public Spotify, Apple Music, Deezer, YouTube Music, or SoundCloud playlist link. Riffcore extracts track titles and artists, resolves streams on your active platform, and saves the result as an editable local playlist.
 
-**Does Riff Rust support synchronized lyrics?**
-Yes. Riff Rust supports online synchronized lyrics, local LRC files, manual timing adjustments, and real time synchronized karaoke display.
+**Does Riffcore support synchronized lyrics?**
+Yes. Riffcore supports online synchronized lyrics, local LRC files, manual timing adjustments, and real time synchronized karaoke display.
 
-**Does Riff Rust integrate with Discord?**
+**Does Riffcore integrate with Discord?**
 Yes. Native Discord Rich Presence displays the currently playing track title, artist, elapsed time, and a platform indicator.
 
 **Are there official mobile builds?**
@@ -197,7 +197,7 @@ No official mobile releases exist. Third party community ports may appear in the
 
 ## Disclaimer
 
-Riff Rust is developed for educational purposes and personal media management. Users are responsible for adhering to the terms of service of third party platforms and applicable local copyright regulations.
+Riffcore is developed for educational purposes and personal media management. Users are responsible for adhering to the terms of service of third party platforms and applicable local copyright regulations.
 
 ## License
 

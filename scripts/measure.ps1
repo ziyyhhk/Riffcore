@@ -1,10 +1,10 @@
-# Samples real RAM/CPU for the app's *whole process tree* (riff-rust + WebView2 +
+# Samples real RAM/CPU for the app's *whole process tree* (riffcore + WebView2 +
 # any yt-dlp/ffmpeg children). No claims, just numbers.
-#   npm run measure                      # measures a running riff-rust process
+#   npm run measure                      # measures a running riffcore process
 #   npm run measure -- -Seconds 30
-#   npm run measure -- -ExePath .\src-tauri\target\release\riff-rust.exe
+#   npm run measure -- -ExePath .\src-tauri\target\release\riffcore.exe
 param(
-  [string]$ProcessName = 'riff-rust',
+  [string]$ProcessName = 'riffcore',
   [int]$Seconds = 15,
   [string]$ExePath = ''
 )

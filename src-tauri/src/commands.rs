@@ -310,7 +310,7 @@ pub async fn install_update_if_newer(app: AppHandle, state: State<'_, Shared>) -
     if cfg!(not(windows)) {
         return Err("in-app updates are only supported on Windows; download the new build from the Releases page".to_string());
     }
-    let url = "https://api.github.com/repos/ziyyhhk/riff-rust/releases/latest";
+    let url = "https://api.github.com/repos/ziyyhhk/Riffcore/releases/latest";
     let client = reqwest::Client::builder()
         .timeout(std::time::Duration::from_secs(30))
         .user_agent("riff-rust")
@@ -391,15 +391,24 @@ pub async fn install_update_if_newer(app: AppHandle, state: State<'_, Shared>) -
             return Err(format!("update hash mismatch: expected {sha256}, got {hex}"));
         }
     }
-    let setup = std::env::temp_dir().join(format!("riff-rust-update-{tag}.exe"));
+    let setup = std::env::temp_dir().join(format!("riffcore-update-{tag}.exe"));
     fs::write(&setup, &bytes).map_err(|e| format!("save setup: {e}"))?;
 
     // Detached silent swap then relaunch. The ping gives the exiting process
     // a moment to release the file before NSIS runs.
     let installed = std::env::var("LOCALAPPDATA")
-        .map(|p| format!(r"{p}\Riff Rust\riff-rust.exe"))
+        .map(|p| {
+            // Installs from v0.1.40 on live under Riffcore; keep finding the
+            // pre-rename install so an update from an old build still relaunches.
+            let new_exe = format!(r"{p}\Riffcore\riffcore.exe");
+            if std::path::Path::new(&new_exe).exists() {
+                new_exe
+            } else {
+                format!(r"{p}\Riff Rust\riff-rust.exe")
+            }
+        })
         .unwrap_or_else(|_| name.clone());
-    let bat = std::env::temp_dir().join("riff-rust-update.cmd");
+    let bat = std::env::temp_dir().join("riffcore-update.cmd");
     let script = format!(
         "@echo off\r\nping -n 2 127.0.0.1 >nul\r\n\"{setup}\" /S\r\ndel \"{setup}\"\r\nif exist \"{exe}\" start \"\" \"{exe}\"\r\ndel \"%~f0\"\r\n",
         setup = setup.display(),
@@ -693,7 +702,7 @@ pub fn get_app_version() -> String {
 
 #[tauri::command]
 pub fn check_for_updates() -> serde_json::Value {
-    // Riff Rust has no release feed wired up yet; see docs/PORTING.md.
+    // Riffcore has no release feed wired up yet; see docs/PORTING.md.
     serde_json::json!({ "available": false })
 }
 
@@ -758,7 +767,7 @@ pub fn media_keys_active(app: AppHandle, state: State<'_, Shared>) -> bool {
 #[cfg(target_os = "windows")]
 fn launcher_shortcut_path() -> std::path::PathBuf {
     let appdata = std::env::var("APPDATA").unwrap_or_else(|_| ".".to_string());
-    std::path::PathBuf::from(appdata).join("Microsoft\\Windows\\Start Menu\\Programs\\Riff Rust.lnk")
+    std::path::PathBuf::from(appdata).join("Microsoft\\Windows\\Start Menu\\Programs\\Riffcore.lnk")
 }
 
 #[cfg(target_os = "windows")]
@@ -772,7 +781,7 @@ fn do_install_launcher() -> bool {
         let _ = fs::create_dir_all(parent);
     }
     let script = format!(
-        "$s=(New-Object -ComObject WScript.Shell).CreateShortcut('{}');$s.TargetPath='{}';$s.IconLocation='{},0';$s.Description='Riff Rust - music player';$s.Save()",
+        "$s=(New-Object -ComObject WScript.Shell).CreateShortcut('{}');$s.TargetPath='{}';$s.IconLocation='{},0';$s.Description='Riffcore - music player';$s.Save()",
         shortcut.display(),
         exe.display(),
         exe.display()
@@ -858,7 +867,7 @@ pub fn get_launcher_info() -> serde_json::Value {
             "installed": false,
             "supported": false,
             "canInstall": false,
-            "reason": "Only the Windows Start Menu launcher is wired up in Riff Rust v0.1",
+            "reason": "Only the Windows Start Menu launcher is wired up in Riffcore v0.1",
             "version": env!("CARGO_PKG_VERSION"),
         })
     }
@@ -923,7 +932,7 @@ pub(crate) fn repair_launcher_shortcuts() {
             continue;
         }
         let script = format!(
-            "$s=(New-Object -ComObject WScript.Shell).CreateShortcut('{}');$s.TargetPath='{}';$s.IconLocation='{},0';$s.Description='Riff Rust - music player';$s.Save()",
+            "$s=(New-Object -ComObject WScript.Shell).CreateShortcut('{}');$s.TargetPath='{}';$s.IconLocation='{},0';$s.Description='Riffcore - music player';$s.Save()",
             shortcut.display(),
             exe.display(),
             exe.display()
@@ -1008,7 +1017,7 @@ pub fn open_external(u: String) {
 pub fn get_diagnostics() -> String {
     let dir = util::data_dir();
     format!(
-        "Riff Rust {}\nOS {} {} {}\nData {}",
+        "Riffcore {}\nOS {} {} {}\nData {}",
         env!("CARGO_PKG_VERSION"),
         std::env::consts::OS,
         std::env::consts::ARCH,
@@ -1152,19 +1161,19 @@ pub fn show_playlist_context_menu(_playlist_id: String, _options: serde_json::Va
 
 #[tauri::command]
 pub fn account_export(_payload: serde_json::Value) -> serde_json::Value {
-    serde_json::json!({ "success": false, "error": "account export is not yet ported in Riff Rust v0.1" })
+    serde_json::json!({ "success": false, "error": "account export is not yet ported in Riffcore v0.1" })
 }
 
 #[tauri::command]
 pub fn account_import() -> serde_json::Value {
-    serde_json::json!({ "success": false, "error": "account import is not yet ported in Riff Rust v0.1" })
+    serde_json::json!({ "success": false, "error": "account import is not yet ported in Riffcore v0.1" })
 }
 
 // ------------------------------------------------------------- google / yt
 
 #[tauri::command]
 pub fn google_login() -> serde_json::Value {
-    serde_json::json!({ "success": false, "error": "Google sign-in is not yet ported in Riff Rust v0.1" })
+    serde_json::json!({ "success": false, "error": "Google sign-in is not yet ported in Riffcore v0.1" })
 }
 
 #[tauri::command]
@@ -1182,12 +1191,12 @@ pub fn google_account_info() -> serde_json::Value {
 
 #[tauri::command]
 pub fn google_import_library(_opts: serde_json::Value) -> serde_json::Value {
-    serde_json::json!({ "success": false, "error": "Google sign-in is not yet ported in Riff Rust v0.1" })
+    serde_json::json!({ "success": false, "error": "Google sign-in is not yet ported in Riffcore v0.1" })
 }
 
 #[tauri::command]
 pub fn youtube_playback_login() -> serde_json::Value {
-    serde_json::json!({ "success": false, "error": "YouTube playback login is not yet ported in Riff Rust v0.1" })
+    serde_json::json!({ "success": false, "error": "YouTube playback login is not yet ported in Riffcore v0.1" })
 }
 
 #[tauri::command]

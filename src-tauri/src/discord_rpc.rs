@@ -33,7 +33,7 @@ use serde_json::{Value, json};
 const CLIENT_ID: &str = "1520100510877749358";
 /// Public logo asset, pinned to the release tag that ships it.
 const LOGO_URL: &str =
-    "https://raw.githubusercontent.com/ziyyhhk/riff-rust/v0.1.36/assets/riff-rust-logo.png";
+    "https://raw.githubusercontent.com/ziyyhhk/Riffcore/v0.1.36/assets/riff-rust-logo.png";
 /// Writer-thread tick: how often queued commands/EOF/READY are serviced.
 const TICK: Duration = Duration::from_millis(250);
 /// Delay between full candidate scans while Discord is unreachable and
@@ -678,11 +678,11 @@ fn rpc_loop<T: Transport>(shared: Arc<Mutex<Shared>>, connected: Arc<AtomicBool>
 }
 
 fn activity_from(value: &Value) -> Value {
-    // Non-playing presence: "Riff Rust — Browsing X" / "Searching songs" etc.
+    // Non-playing presence: "Riffcore — Browsing X" / "Searching songs" etc.
     // The renderer sends this instead of a track activity when nothing plays.
     if value.get("mode").and_then(Value::as_str) == Some("browsing") {
-        let details = value.get("details").and_then(Value::as_str).unwrap_or("Riff Rust").chars().take(128).collect::<String>();
-        let mut activity = json!({ "type": 0, "name": "Riff Rust", "details": details, "instance": false });
+        let details = value.get("details").and_then(Value::as_str).unwrap_or("Riffcore").chars().take(128).collect::<String>();
+        let mut activity = json!({ "type": 0, "name": "Riffcore", "details": details, "instance": false });
         if let Some(state) = value.get("state").and_then(Value::as_str) {
             if !state.is_empty() {
                 activity["state"] = json!(state.chars().take(128).collect::<String>());
@@ -694,11 +694,11 @@ fn activity_from(value: &Value) -> Value {
             .filter(|thumb| valid_thumb(thumb));
         activity["assets"] = json!({
             "large_image": thumb.unwrap_or(LOGO_URL),
-            "large_text": "Riff Rust",
+            "large_text": "Riffcore",
         });
         if let Some(url) = value.get("url").and_then(Value::as_str) {
             if url.starts_with("https://") && url.len() <= 512 && !has_ws_or_control(url) {
-                activity["buttons"] = json!([{ "label": "Open Riff Rust", "url": url }]);
+                activity["buttons"] = json!([{ "label": "Open Riffcore", "url": url }]);
             }
         }
         return activity;
@@ -723,7 +723,7 @@ fn activity_from(value: &Value) -> Value {
             .and_then(Value::as_str)
             .map(str::trim)
             .filter(|p| !p.is_empty())
-            .unwrap_or("Riff Rust");
+            .unwrap_or("Riffcore");
         format!("Listening on {platform}").chars().take(128).collect::<String>()
     } else {
         artist
@@ -742,7 +742,7 @@ fn activity_from(value: &Value) -> Value {
     };
     let mut activity = json!({
         "type": 2,
-        "name": "Riff Rust",
+        "name": "Riffcore",
         "details": title,
         "state": state,
         "instance": false,
@@ -771,13 +771,13 @@ fn activity_from(value: &Value) -> Value {
             "large_image": thumb,
             "large_text": title,
             "small_image": LOGO_URL,
-            "small_text": "Riff Rust",
+            "small_text": "Riffcore",
         }),
         None => json!({
             "large_image": LOGO_URL,
-            "large_text": "Riff Rust",
+            "large_text": "Riffcore",
             "small_image": LOGO_URL,
-            "small_text": "Riff Rust",
+            "small_text": "Riffcore",
         }),
     };
     activity

@@ -70,7 +70,7 @@ test('library rail button uses the transparent R mark', () => {
   assert.ok(mark.length > 0, 'the transparent R mark asset must exist');
 });
 
-test('About section shows Riff Rust branding without the old Riff wordmark', () => {
+test('About section shows Riffcore branding without the old Riff wordmark', () => {
   const html = readText(path.join('src', 'renderer', 'index.html'));
   const start = html.indexOf('id="settings-section-about"');
   assert.ok(start >= 0, 'index.html must contain the About settings section');
@@ -78,7 +78,7 @@ test('About section shows Riff Rust branding without the old Riff wordmark', () 
   const credits = html.indexOf('class="settings-credits"', start);
   const about = html.slice(start, credits === -1 ? undefined : credits);
 
-  assert.ok(about.includes('Riff Rust'), 'About section must show Riff Rust branding');
+  assert.ok(about.includes('Riffcore'), 'About section must show Riffcore branding');
   assert.doesNotMatch(about, />Riff</, 'About section must not keep the standalone Riff wordmark');
   assert.doesNotMatch(about, /alt="Riff"/, 'About images must not keep the old Riff alt text');
 });

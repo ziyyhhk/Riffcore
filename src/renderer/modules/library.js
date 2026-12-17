@@ -33,7 +33,7 @@ var HomeCache = {
   },
   set(key, data) {
     this.store[key] = { ts: Date.now(), data };
-    // Riff Rust: bound the persisted cache. A long session used to accumulate
+    // Riffcore: bound the persisted cache. A long session used to accumulate
     // every home/album/artist section ever seen, in RAM and on disk.
     const keys = Object.keys(this.store);
     if (keys.length > 120) {

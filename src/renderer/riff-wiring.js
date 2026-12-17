@@ -1,4 +1,4 @@
-// Riff Rust wiring: mounts listening Streak on the upstream home layout, fed
+// Riffcore wiring: mounts listening Streak on the upstream home layout, fed
 // by the riff_recap_log recorder (modules/audio.js), and drives the upstream
 // v0.8.2 Recap (modules/ui.js openRiffRecapStory/showRecapInvite +
 // modules/audio.js computeRecapStats). The fork's custom RiffRecapUI is no

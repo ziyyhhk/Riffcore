@@ -1,4 +1,4 @@
-/* Riff Rust phone layout. Loaded after styles.css and the runtime injected
+/* Riffcore phone layout. Loaded after styles.css and the runtime injected
    sheets, so body.phone-ui rules win. JS adds .phone-ui on small/coarse screens. */
 
 .mobile-bottom-nav { display: none; }

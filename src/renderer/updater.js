@@ -1,4 +1,4 @@
-// Riff Rust enhanced auto-updater (additive).
+// Riffcore enhanced auto-updater (additive).
 // Injects its own modal DOM at runtime; styles live in updater.css.
 // Does not touch the existing update sheet in app.js/index.html.
 // Bridge: window.electronAPI (see electron-shim.js). Rust side:
@@ -15,7 +15,7 @@
   const api = window.electronAPI;
   if (!api || typeof api.checkForUpdates !== 'function' || typeof api.getAppVersion !== 'function') return;
 
-  const APP_NAME = 'Riff Rust';
+  const APP_NAME = 'Riffcore';
   const CHECK_INTERVAL_MS = 6 * 60 * 60 * 1000; // ~6h
   const INITIAL_DELAY_MS = 7000; // let boot + the existing quiet-install pass settle
   const RELEASE_API = 'https://api.github.com/repos/ziyyhhk/riff-rust/releases/latest';
@@ -30,7 +30,7 @@
   const CHANGELOG = {
     '0.1.35': [
       'Fixed search, Top Chart and playback failing: the UI was overwriting the API port with 38472 instead of using the embedded server port.',
-      'Support card now says Support the original Creator; visible branding is Riff Rust; app icons use our logo.',
+      'Support card now says Support the original Creator; visible branding is Riffcore; app icons use our logo.',
       'Smart Shuffle restored; RAM prefetch capped to 1 track / 12 MB.'
     ],
     '0.1.34': [
@@ -40,7 +40,7 @@
       'Bounded renderer caches so long listening sessions do not keep growing in RAM.'
     ],
     '0.1.33': [
-      'Fixed build. This keeps the custom Riff Rust UI and your bug fixes.',
+      'Fixed build. This keeps the custom Riffcore UI and your bug fixes.',
       'Not a port of upstream Riff v0.8.1 UI.'
     ],
     '0.1.22': [

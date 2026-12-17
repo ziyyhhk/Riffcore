@@ -30681,7 +30681,7 @@ html body.perf #tv-karaoke .tv-karaoke-content .lyric-line {
   transition: none;
 }
 
-/* Riff Rust perf patches (visually invisible, upstream v0.8.2 look unchanged):
+/* Riffcore perf patches (visually invisible, upstream v0.8.2 look unchanged):
    sweep mask/text must not force compositor layers, so backface-visibility is
    kept only on highlight-run (upstream also applied it to mask/text) and the
    upstream will-change-translate animating rule is dropped; the halo
@@ -31884,7 +31884,7 @@ html.show-scrollbars body.show-scrollbars :is(.my-wave-tracks-row, .artist-album
 
 
 
-/* Riff Rust additions */
+/* Riffcore additions */
 /* Repeat-one badge: the active dot becomes a small "1" so repeat-all and
    repeat-one are distinguishable at a glance. */
 #btn-repeat.repeat-one::after {

@@ -677,7 +677,7 @@ window.verifyAndApplyPromocode = verifyAndApplyPromocode;
     localStorage.setItem('riff_adv_track_banners', 'false');
   }
 
-  // Riff Rust upstream-UI defaults: only exact shipped-default values are
+  // Riffcore upstream-UI defaults: only exact shipped-default values are
   // migrated, so genuinely custom settings are never overwritten.
   if (localStorage.getItem('riff_upstream_ui_v1') !== '1') {
     localStorage.setItem('riff_upstream_ui_v1', '1');

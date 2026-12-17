@@ -1,6 +1,6 @@
 {
   "$schema": "https://schema.tauri.app/config/2",
-  "productName": "Riff Rust",
+  "productName": "Riffcore",
   "version": "0.1.39",
   "identifier": "io.github.rootscripts.riffrust",
   "build": {

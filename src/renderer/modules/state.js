@@ -171,7 +171,7 @@ attachRiffStorageDaemon();
   var cachedActiveGapEl = null, cachedTvkScrubber = null, cachedLyricsValidLines = null, cachedLyricsRef = null;
 
   var state = {
-    // Riff Rust: the embedded API port is injected before any renderer script.
+    // Riffcore: the embedded API port is injected before any renderer script.
     // Reading it synchronously here is essential — waiting for Tauri IPC in
     // library.js can resolve before the bridge is ready, leaving serverPort
     // null and sending every search/chart/play request to the dead 38472 port.
@@ -198,7 +198,7 @@ attachRiffStorageDaemon();
     currentTrack: null,
     isPlaying: false,
     isShuffle: false,
-    // Riff Rust Smart Shuffle v2 (independent from upstream v0.8.1 shuffle).
+    // Riffcore Smart Shuffle v2 (independent from upstream v0.8.1 shuffle).
     smartShuffle: localStorage.getItem('riff_smart_shuffle') === '1',
     _smartShuffleArtists: []
   };
