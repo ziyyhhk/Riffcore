@@ -1337,6 +1337,12 @@ window.currentWaveFocusedIndex = currentWaveFocusedIndex;
     document.documentElement.style.setProperty('--ui-alpha', `${uiAlpha}%`);
     document.documentElement.style.setProperty('--text-alpha', `100%`);
     document.body.classList.toggle('ui-translucent', uiAlpha < 100);
+    // Below 100% the window background must be transparent too, otherwise the
+    // opacity slider just fades the UI toward black instead of showing the
+    // desktop/apps behind the window.
+    if (window.electronAPI && window.electronAPI.setWindowTransparent) {
+      try { window.electronAPI.setWindowTransparent(uiAlpha < 100); } catch (_) {}
+    }
 
     if (el.sliderUiAlpha) el.sliderUiAlpha.value = uiAlpha;
     if (el.valUiAlpha) el.valUiAlpha.textContent = `${uiAlpha}%`;

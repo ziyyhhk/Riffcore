@@ -183,6 +183,7 @@
 
     // --- mini player ---
     toggleMiniWindow: () => invoke('toggle_mini_window'),
+    setWindowTransparent: (transparent) => invoke('set_window_transparent', { transparent: !!transparent }),
     setMiniLyrics: (enabled) => invoke('set_mini_lyrics', { enabled }),
 
     // --- discord rich presence ---

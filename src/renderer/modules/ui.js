@@ -8239,6 +8239,9 @@ function bindCoverHoldZoom(wrapEl) {
       if (el.valUiAlpha) el.valUiAlpha.textContent = `${val}%`;
       document.documentElement.style.setProperty('--ui-alpha', `${val}%`);
       document.body.classList.toggle('ui-translucent', val < 100);
+      if (window.electronAPI && window.electronAPI.setWindowTransparent) {
+        window.electronAPI.setWindowTransparent(val < 100);
+      }
       localStorage.setItem('riff_ui_alpha', val.toString());
       refreshCachedThemeColors();
     });
@@ -8251,6 +8254,9 @@ function bindCoverHoldZoom(wrapEl) {
       if (el.valUiAlpha) el.valUiAlpha.textContent = `${val}%`;
       document.documentElement.style.setProperty('--ui-alpha', `${val}%`);
       document.body.classList.remove('ui-translucent');
+      if (window.electronAPI && window.electronAPI.setWindowTransparent) {
+        window.electronAPI.setWindowTransparent(false);
+      }
       localStorage.setItem('riff_ui_alpha', val.toString());
       refreshCachedThemeColors();
     });
@@ -9473,6 +9479,11 @@ function bindCoverHoldZoom(wrapEl) {
         if (savedLyricsOn && window.electronAPI.setMiniLyrics) {
           await window.electronAPI.setMiniLyrics(true);
         }
+      } else if (window.electronAPI.setWindowTransparent) {
+        // Leaving mini restores an opaque background in Rust; re-apply the
+        // user's UI opacity choice so a translucent main window stays so.
+        const alpha = parseInt(localStorage.getItem('riff_ui_alpha') || '100', 10);
+        window.electronAPI.setWindowTransparent(alpha < 100);
       }
     }
   }

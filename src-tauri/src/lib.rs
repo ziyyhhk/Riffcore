@@ -410,6 +410,7 @@ pub fn run() {
             commands::window_minimize,
             commands::window_maximize,
             commands::window_close,
+            commands::set_window_transparent,
             commands::set_window_buttons_visible,
             commands::toggle_mini_window,
             commands::set_mini_lyrics,

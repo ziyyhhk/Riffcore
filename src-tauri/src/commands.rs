@@ -158,6 +158,30 @@ pub fn window_close(app: AppHandle) {
     }
 }
 
+/// Let the UI opacity setting actually show what is behind the window:
+/// transparent native background when the user picks less than 100%, opaque
+/// black otherwise. The mini player manages its own background, so callers
+/// should only apply the opaque case after leaving mini mode.
+#[cfg(not(any(target_os = "android", target_os = "ios")))]
+#[tauri::command]
+pub fn set_window_transparent(app: AppHandle, transparent: bool) -> bool {
+    if let Some(window) = app.get_webview_window("main") {
+        let color = if transparent {
+            tauri::window::Color(0, 0, 0, 0)
+        } else {
+            tauri::window::Color(0, 0, 0, 255)
+        };
+        return window.set_background_color(Some(color)).is_ok();
+    }
+    false
+}
+
+#[cfg(any(target_os = "android", target_os = "ios"))]
+#[tauri::command]
+pub fn set_window_transparent(_app: AppHandle, _transparent: bool) -> bool {
+    false
+}
+
 #[tauri::command]
 pub fn set_window_buttons_visible(_visible: bool) -> bool {
     true
