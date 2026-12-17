@@ -1619,29 +1619,17 @@ window.currentWaveFocusedIndex = currentWaveFocusedIndex;
   document.querySelectorAll('#setting-riff-library .riff-beta-badge, #setting-riff-library-streaming .riff-beta-badge').forEach(b => b.remove());
 
 
-  // Riffcore addition: pause the decorative background video whenever the
-  // app is idle (settings open, unfocused, audio paused, TV karaoke) and
-  // export the sync so fork ui.js can call it from the settings modal.
-  // Upstream only pauses on document.hidden / perf mode.
-  // The media source is detached only while the window is hidden or unfocused:
-  // a paused video keeps its buffered data and decoded frames (GPU texture)
-  // alive, but releasing it while the window is visible made the banner vanish
-  // when audio paused. The URL is remembered in a dataset attribute and
-  // reattached when the app is looked at again.
+  // Riffcore addition: keep the decorative background video in step with the
+  // app and export the sync so fork ui.js can call it from the settings modal.
+  // It plays whenever the window is visible - paused audio, an open settings
+  // modal or another app having focus are not reasons to freeze or unload it
+  // (that made the banner look static and vanish on alt-tab). The media source
+  // is only detached while the document is hidden (minimized), where nothing
+  // can be seen anyway, and reattached when the window returns.
   function syncBgVideoPlayback() {
     const v = document.querySelector('#custom-bg video');
     if (!v) return;
-    const audio = el.nativeAudio || document.getElementById('native-audio');
-    const audioPlaying = !!audio && !audio.paused && !audio.ended;
-    const shouldPause = document.hidden ||
-      document.body.classList.contains('perf') ||
-      document.body.classList.contains('settings-open') ||
-      state.isTvKaraokeOpen ||
-      document.body.classList.contains('tv-open') ||
-      !document.hasFocus() ||
-      !audioPlaying;
-    const canRelease = document.hidden || !document.hasFocus();
-    if (canRelease) {
+    if (document.hidden) {
       v.pause();
       if (v.getAttribute('src') && !v.dataset.bgIdleUnloaded) {
         v.dataset.bgIdleSrc = v.getAttribute('src');
@@ -1658,6 +1646,11 @@ window.currentWaveFocusedIndex = currentWaveFocusedIndex;
       if (savedSrc) v.setAttribute('src', savedSrc);
       v.load();
     }
+    const shouldPause = document.body.classList.contains('perf') ||
+      document.body.classList.contains('settings-open') ||
+      state.isTvKaraokeOpen ||
+      document.body.classList.contains('tv-open') ||
+      document.body.classList.contains('mini');
     if (shouldPause) v.pause(); else v.play().catch(() => {});
   }
   window.syncBgVideoPlayback = syncBgVideoPlayback;

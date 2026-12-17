@@ -19,28 +19,26 @@ function syncFunctionSource() {
   return block.slice(start, end);
 }
 
-test('background video pauses whenever the app is idle', () => {
+test('background video keeps playing while the window is visible', () => {
   const fn = syncFunctionSource();
 
   assert.ok(fn.includes("document.querySelector('#custom-bg video')"), 'must target the decorative background video');
   assert.ok(fn.includes('if (!v) return;'), 'a missing background video must stay a no-op');
-  assert.ok(fn.includes('document.hidden'), 'a hidden document must pause the background video');
-  assert.ok(fn.includes("document.body.classList.contains('perf')"), 'performance mode must pause the background video');
-  assert.ok(fn.includes("document.body.classList.contains('settings-open')"), 'an open settings modal must pause the background video');
-  assert.ok(fn.includes('!document.hasFocus()'), 'an unfocused window must pause the background video');
-  assert.ok(fn.includes('!audio.paused'), 'paused native audio must pause the background video');
+  assert.ok(fn.includes('if (document.hidden)'), 'only a hidden document releases the media');
+  assert.ok(!fn.includes('!document.hasFocus()'), 'switching apps must not freeze or unload the banner');
+  assert.ok(!fn.includes('!audio.paused'), 'paused audio must not freeze the banner');
+  assert.ok(fn.includes("classList.contains('perf')"), 'performance mode must still pause the video');
   assert.ok(fn.includes('state.isTvKaraokeOpen'), 'fullscreen karaoke must pause the hidden background video');
-  assert.ok(fn.includes('v.pause()'), 'idle states must pause the video');
-  assert.ok(fn.includes('v.play()'), 'the video resumes only when nothing is idle');
+  assert.ok(fn.includes('v.play()'), 'the video keeps playing when visible');
   assert.ok(!fn.includes('localStorage'), 'synchronization must not alter the saved background choice');
 });
 
-test('idle background video releases its media source and restores it on resume', () => {
+test('hidden background video releases its media source and restores it on return', () => {
   const fn = syncFunctionSource();
 
-  assert.ok(fn.includes("v.removeAttribute('src')"), 'idle must detach the media source');
+  assert.ok(fn.includes("v.removeAttribute('src')"), 'a hidden document detaches the media source');
   assert.ok(fn.includes('v.load()'), 'detaching/restoring must reload the media element');
-  assert.ok(fn.includes("v.setAttribute('src', savedSrc)"), 'resuming must restore the saved source');
+  assert.ok(fn.includes("v.setAttribute('src', savedSrc)"), 'returning must restore the saved source');
   assert.ok(fn.includes("v.dataset.bgIdleUnloaded === '1'"), 'unload must be idempotent');
   assert.ok(fn.includes("v.dataset.bgIdleSrc = v.getAttribute('src')"), 'the source must be remembered before detaching');
 });
