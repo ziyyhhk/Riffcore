@@ -7383,8 +7383,6 @@ function bindCoverHoldZoom(wrapEl) {
     return lottieLibPromise;
   }
 
-  try { setTimeout(() => getLottieLibrary().catch(() => {}), 100); } catch (_) {}
-
   async function loadDuckData() {
     if (cachedDuckData) return cachedDuckData;
     if (duckFetchPromise) return duckFetchPromise;
@@ -7456,10 +7454,12 @@ function bindCoverHoldZoom(wrapEl) {
     return true;
   }
 
-  function updateAboutSupportLottieState(isAboutActive) {
+  function updateAboutSupportLottieState(isWindowVisible) {
     if (!aboutSupportLottieAnim) return;
-    const active = typeof isAboutActive === 'boolean' ? isAboutActive : isAboutTabActive();
-    if (active && !document.hidden) {
+    const windowVisible = typeof isWindowVisible === 'boolean' ? isWindowVisible : !document.hidden;
+    const wrap = document.getElementById('support-me-lottie-wrap');
+    const duckVisible = !!wrap && wrap.getClientRects().length > 0;
+    if (windowVisible && !document.hidden && duckVisible && isAboutTabActive()) {
       aboutSupportLottieAnim.play();
     } else {
       aboutSupportLottieAnim.pause();
@@ -7509,7 +7509,7 @@ function bindCoverHoldZoom(wrapEl) {
         container: wrap,
         renderer: 'svg',
         loop: true,
-        autoplay: true,
+        autoplay: false,
         animationData: duckData,
         rendererSettings: {
           preserveAspectRatio: 'xMidYMid meet',
@@ -7592,8 +7592,6 @@ function bindCoverHoldZoom(wrapEl) {
         } catch (_) {}
       });
     }
-
-    initAboutSupportLottie();
   }
   ensureAboutSupportDOM();
 

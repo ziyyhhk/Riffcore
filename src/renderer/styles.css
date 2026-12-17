@@ -1502,6 +1502,14 @@ body.perf .my-wave-ambient-light {
   will-change: transform, opacity;
 }
 
+/* My-wave carousel cards have a fixed clamp() size, so skipping off-screen
+   cards cannot shift layout; covers in hidden/inactive panes are not laid out
+   or painted (and so not decoded) until they scroll into view. */
+.my-wave-track-card {
+  content-visibility: auto;
+  contain-intrinsic-size: auto 120px;
+}
+
 .my-wave-track-cover-wrap {
   position: relative;
   width: 100%;
@@ -30170,6 +30178,14 @@ body.perf .home-compact-menu-btn {
   outline: none !important;
   box-shadow: none !important;
   gap: 4px !important;
+}
+
+/* Large scroll grid: cards that scrolled out of the library grid are not
+   laid out or painted. `auto` keeps each card's last rendered size, 120px is
+   only the fallback before a card has ever been rendered. */
+#view-library .unified-library-grid > :is(.sp-card, .sp-tile, .search-album-card, .unified-library-card) {
+  content-visibility: auto;
+  contain-intrinsic-size: auto 120px;
 }
 
 body:is(.light, .theme-light, [data-theme="light"]) #view-library .unified-library-grid {

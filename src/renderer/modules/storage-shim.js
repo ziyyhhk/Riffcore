@@ -15,7 +15,13 @@
   // Write-through mirror to storage.json (see flushMirror below). Ready only
   // after a successful init seeded `mem` from IndexedDB + the boot snapshot.
   let mirrorTimer = null;
+  // Full-map resync pending: the boot heal, or a bridge without
+  // storageSaveDelta (storageSaveBatch is then the only way to persist).
   let mirrorDirty = false;
+  // Incremental changes since the last successful send: key -> latest raw
+  // string value, or null when the key was removed. Flushes carry only these
+  // keys instead of the whole storage map (244 keys / 1.2 MB here).
+  const dirty = new Map();
   let storageMirrorReady = false;
 
   function isEmptyDefault(val) {
@@ -165,10 +171,31 @@
   // storage.json (debounced, same pattern state.js used pre-port) keeps a
   // single durable copy on disk regardless of which store survives.
   // ------------------------------------------------------------------------
+  function isMirroredKey(k) {
+    return k !== MIGRATION_KEY && k !== 'undefined' && k !== 'null';
+  }
+
+  // Record a mutation for the next delta flush: latest raw string value wins,
+  // null means the key was removed.
+  function markDirty(key, value) {
+    if (!isMirroredKey(key)) return;
+    dirty.set(key, value);
+  }
+
+  // Re-queue a sent delta after a failed send. Keys the app rewrote while the
+  // send was in flight keep their newer pending value instead.
+  function remarkDirty(sent) {
+    for (const [k, v] of sent.entries()) {
+      if (dirty.has(k)) continue;
+      const current = mem.has(k) ? mem.get(k) : null;
+      if (current === v) dirty.set(k, v);
+    }
+  }
+
   function buildStorageMapObject() {
     const out = {};
     for (const [k, v] of mem.entries()) {
-      if (k === MIGRATION_KEY || k === 'undefined' || k === 'null') continue;
+      if (!isMirroredKey(k)) continue;
       out[k] = v;
     }
     return out;
@@ -179,18 +206,67 @@
       clearTimeout(mirrorTimer);
       mirrorTimer = null;
     }
-    if (!storageMirrorReady || !mirrorDirty) return;
-    if (!window.electronAPI || typeof window.electronAPI.storageSaveBatch !== 'function') return;
-    mirrorDirty = false;
+    if (!storageMirrorReady) return;
+    const api = window.electronAPI;
+    if (!api) return;
+
+    // Full-map resync: boot heal, or a bridge that predates storageSaveDelta.
+    if (mirrorDirty) {
+      if (typeof api.storageSaveBatch !== 'function') return;
+      mirrorDirty = false;
+      dirty.clear();
+      try {
+        const p = api.storageSaveBatch(buildStorageMapObject());
+        if (p && typeof p.catch === 'function') p.catch(() => {});
+      } catch (_) {}
+      return;
+    }
+
+    if (dirty.size === 0) return;
+    const sent = new Map(dirty);
+    dirty.clear();
+
+    if (typeof api.storageSaveDelta !== 'function') {
+      // Old bridge: fall back to the existing full-map save.
+      if (typeof api.storageSaveBatch !== 'function') {
+        remarkDirty(sent);
+        return;
+      }
+      try {
+        const p = api.storageSaveBatch(buildStorageMapObject());
+        if (p && typeof p.catch === 'function') p.catch(() => remarkDirty(sent));
+      } catch (_) {
+        remarkDirty(sent);
+      }
+      return;
+    }
+
+    const entries = {};
+    let count = 0;
+    for (const [k, v] of sent.entries()) {
+      if (!isMirroredKey(k)) continue;
+      entries[k] = v;
+      count++;
+    }
+    if (count === 0) return;
+
+    let p;
     try {
-      const p = window.electronAPI.storageSaveBatch(buildStorageMapObject());
-      if (p && typeof p.catch === 'function') p.catch(() => {});
-    } catch (_) {}
+      p = api.storageSaveDelta(entries);
+    } catch (_) {
+      remarkDirty(sent);
+      return;
+    }
+    if (p && typeof p.then === 'function') {
+      p.then((ok) => {
+        if (ok === false) remarkDirty(sent);
+      }, () => remarkDirty(sent));
+    }
   }
 
   function scheduleMirror() {
     if (!storageMirrorReady) return;
-    mirrorDirty = true;
+    if (!mirrorDirty && dirty.size === 0) return;
     if (mirrorTimer) return;
     mirrorTimer = setTimeout(() => {
       mirrorTimer = null;
@@ -214,15 +290,18 @@
         const v = String(value);
         if (mem.get(k) === v) return;
         mem.set(k, v);
+        markDirty(k, v);
         enqueueOp({ type: 'set', key: k, value: v });
       },
       removeItem(key) {
         const k = String(key);
         if (!mem.has(k)) return;
         mem.delete(k);
+        markDirty(k, null);
         enqueueOp({ type: 'remove', key: k });
       },
       clear() {
+        for (const k of mem.keys()) markDirty(k, null);
         mem.clear();
         mem.set(MIGRATION_KEY, '1');
         enqueueOp({ type: 'clear' });
@@ -401,6 +480,7 @@
         window.flushSync = () => { flushAllStorage(); };
         // Heal storage.json from the just-loaded store right away so the
         // disk copy can never lag a whole session behind IndexedDB again.
+        mirrorDirty = true;
         scheduleMirror();
 
         window.addEventListener('pagehide', () => { flushAllStorage(); });

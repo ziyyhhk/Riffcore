@@ -1939,6 +1939,10 @@ window.rememberWaveShown = window.rememberWaveShown || function(fresh) {};
 
   var cfTailAudio = null;
   var cfTailTimer = null;
+  // Duration of the fade-in waiting for the next track's first frame. The
+  // natural-end crossfade uses the full setting; manual switches use a short
+  // cap so skipping stays snappy.
+  var crossfadeFadeInSec = 0;
 
   function stopCrossfadeTail() {
     if (cfTailTimer) { clearInterval(cfTailTimer); cfTailTimer = null; }
@@ -1947,16 +1951,16 @@ window.rememberWaveShown = window.rememberWaveShown || function(fresh) {};
     }
   }
   function startCrossfadeTailFromCurrent(fadeSec) {
-    if (!el.nativeAudio || !el.nativeAudio.src || el.nativeAudio.paused) return;
+    if (!el.nativeAudio || !el.nativeAudio.src || el.nativeAudio.paused) return false;
     const src = el.nativeAudio.src;
-    if (src.startsWith('blob:')) return;
+    if (src.startsWith('blob:')) return false;
     stopCrossfadeTail();
     if (!cfTailAudio) {
       cfTailAudio = new Audio();
       cfTailAudio.crossOrigin = 'anonymous';
     }
     const startVol = state.isMuted ? 0 : Math.max(0, Math.min(1, state.volume * state.volume * (state.audioSettings?.volume || 1)));
-    if (startVol <= 0.01) return;
+    if (startVol <= 0.01) return false;
     try {
       cfTailAudio.src = src;
       cfTailAudio.playbackRate = el.nativeAudio.playbackRate || 1;
@@ -1980,8 +1984,10 @@ window.rememberWaveShown = window.rememberWaveShown || function(fresh) {};
         cfTailAudio.volume = Math.max(0, startVol * Math.cos(p * Math.PI * 0.5));
         if (p >= 1) stopCrossfadeTail();
       }, 40);
+      return true;
     } catch (_) {
       stopCrossfadeTail();
+      return false;
     }
   }
 
@@ -2086,6 +2092,22 @@ window.rememberWaveShown = window.rememberWaveShown || function(fresh) {};
       }
     }
     state._skipRecordedFor = null;
+
+    // Smooth transition on a manual track change (next / previous / picking a
+    // song): overlap a short crossfade with the outgoing track using the same
+    // tail mechanism as the natural end-of-track crossfade. Capped at 2 s so
+    // the second media buffer lives only for the overlap and RAM stays flat.
+    if (!state._isNaturalEnding && !crossfadeFadeInPending && state.currentTrack && track &&
+        !isSameTrack(state.currentTrack, track) && el.nativeAudio && !el.nativeAudio.paused) {
+      const cfSetting = parseInt(localStorage.getItem('riff_crossfade') || '0', 10);
+      if (cfSetting > 0) {
+        const fadeSec = Math.min(cfSetting, 2);
+        if (startCrossfadeTailFromCurrent(fadeSec)) {
+          crossfadeFadeInPending = true;
+          crossfadeFadeInSec = fadeSec;
+        }
+      }
+    }
 
     if (el.nativeAudio && !crossfadeFadeInPending) {
       try {
@@ -4543,8 +4565,9 @@ window.rememberWaveShown = window.rememberWaveShown || function(fresh) {};
       }
       if (crossfadeFadeInPending) {
         crossfadeFadeInPending = false;
-        const X = parseInt(localStorage.getItem('riff_crossfade') || '0', 10);
-        if (X > 0 && audioEngine) audioEngine.fadeIn(X);
+        const X = crossfadeFadeInSec || parseInt(localStorage.getItem('riff_crossfade') || '0', 10);
+        crossfadeFadeInSec = 0;
+        if (X > 0 && audioEngine && typeof audioEngine.fadeIn === 'function') audioEngine.fadeIn(X);
       }
       if (typeof m3cStart === 'function') m3cStart();
     });
@@ -4712,6 +4735,7 @@ window.rememberWaveShown = window.rememberWaveShown || function(fresh) {};
       if (!state.isLoadingTrack && state.isPlaying && X > 0 && !crossfadeTriggered && !state.isRepeat && dur > Math.max(X * 2, 20) && cur >= dur - X && (!audioEngine || !audioEngine.isLiveStream(el.nativeAudio))) {
         crossfadeTriggered = true;
         crossfadeFadeInPending = true;
+        crossfadeFadeInSec = X;
         accumulateTrackStatsTick(Date.now());
         trackStatsSession.lastTickMs = 0;
         flushTrackStatsSession(true);

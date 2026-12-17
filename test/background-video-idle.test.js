@@ -33,7 +33,16 @@ test('background video pauses whenever the app is idle', () => {
   assert.ok(fn.includes('v.pause()'), 'idle states must pause the video');
   assert.ok(fn.includes('v.play()'), 'the video resumes only when nothing is idle');
   assert.ok(!fn.includes('localStorage'), 'synchronization must not alter the saved background choice');
-  assert.ok(!/\.src\s*=/.test(fn), 'synchronization must not replace the video source');
+});
+
+test('idle background video releases its media source and restores it on resume', () => {
+  const fn = syncFunctionSource();
+
+  assert.ok(fn.includes("v.removeAttribute('src')"), 'idle must detach the media source');
+  assert.ok(fn.includes('v.load()'), 'detaching/restoring must reload the media element');
+  assert.ok(fn.includes("v.setAttribute('src', savedSrc)"), 'resuming must restore the saved source');
+  assert.ok(fn.includes("v.dataset.bgIdleUnloaded === '1'"), 'unload must be idempotent');
+  assert.ok(fn.includes("v.dataset.bgIdleSrc = v.getAttribute('src')"), 'the source must be remembered before detaching');
 });
 
 test('native audio and window focus changes immediately re-synchronize the background video', () => {

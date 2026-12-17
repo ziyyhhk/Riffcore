@@ -524,6 +524,7 @@ pub fn run() {
             commands::storage_get_all,
             commands::storage_save_batch,
             commands::storage_save_sync,
+            commands::storage_save_delta,
             commands::read_cache_file,
             commands::write_cache_file,
             commands::save_playlists_json,

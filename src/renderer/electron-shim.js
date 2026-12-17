@@ -307,6 +307,9 @@
     // (e.g. a playlist addition) silently.
     storageSaveSync: (data) => invoke('storage_save_batch', { data }),
     storageSaveBatch: (data) => invoke('storage_save_batch', { data }),
+    // Incremental save: `entries` maps key -> raw string value, or null for a
+    // removed key. Rust applies it to its shadow map and rewrites storage.json.
+    storageSaveDelta: (entries) => invoke('storage_save_delta', { entries }),
 
     // --- web cache ---
     readCacheFile: () => invoke('read_cache_file'),

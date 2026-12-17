@@ -1623,6 +1623,10 @@ window.currentWaveFocusedIndex = currentWaveFocusedIndex;
   // app is idle (settings open, unfocused, audio paused, TV karaoke) and
   // export the sync so fork ui.js can call it from the settings modal.
   // Upstream only pauses on document.hidden / perf mode.
+  // While idle the media source is detached as well: a paused video keeps its
+  // buffered data and decoded frames (GPU texture) alive, which is several MB
+  // for nothing when the window is unfocused. The URL is remembered in a
+  // dataset attribute and reattached when the app becomes active again.
   function syncBgVideoPlayback() {
     const v = document.querySelector('#custom-bg video');
     if (!v) return;
@@ -1635,7 +1639,24 @@ window.currentWaveFocusedIndex = currentWaveFocusedIndex;
       document.body.classList.contains('tv-open') ||
       !document.hasFocus() ||
       !audioPlaying;
-    if (idle) v.pause(); else v.play().catch(() => {});
+    if (idle) {
+      v.pause();
+      if (v.getAttribute('src') && !v.dataset.bgIdleUnloaded) {
+        v.dataset.bgIdleSrc = v.getAttribute('src');
+        v.dataset.bgIdleUnloaded = '1';
+        v.removeAttribute('src');
+        v.load();
+      }
+    } else {
+      if (v.dataset.bgIdleUnloaded === '1') {
+        const savedSrc = v.dataset.bgIdleSrc || '';
+        delete v.dataset.bgIdleUnloaded;
+        delete v.dataset.bgIdleSrc;
+        if (savedSrc) v.setAttribute('src', savedSrc);
+        v.load();
+      }
+      v.play().catch(() => {});
+    }
   }
   window.syncBgVideoPlayback = syncBgVideoPlayback;
   document.addEventListener('visibilitychange', syncBgVideoPlayback);

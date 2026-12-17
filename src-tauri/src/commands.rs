@@ -1178,6 +1178,33 @@ pub fn storage_save_sync(data: serde_json::Value, state: State<'_, Shared>) -> b
     write_storage_atomic(&data)
 }
 
+/// Apply an incremental storage update: `entries` maps a key to its raw string
+/// value, or to JSON null when the key was removed. Only the touched keys are
+/// merged into the shadow, so a flush no longer carries (and re-clones) the
+/// whole storage map. The shadow is still the source quit-time flushes write,
+/// so durability is unchanged: a crash loses at most the debounce window.
+#[tauri::command]
+pub fn storage_save_delta(entries: serde_json::Value, state: State<'_, Shared>) -> bool {
+    let Some(patch) = entries.as_object() else {
+        return false;
+    };
+    let Ok(mut guard) = state.storage_shadow.lock() else {
+        return false;
+    };
+    let map = guard.get_or_insert_with(|| serde_json::json!({}));
+    let Some(obj) = map.as_object_mut() else {
+        return false;
+    };
+    for (key, value) in patch {
+        if value.is_null() {
+            obj.remove(key);
+        } else {
+            obj.insert(key.clone(), value.clone());
+        }
+    }
+    write_storage_atomic(map)
+}
+
 #[tauri::command]
 pub fn read_cache_file() -> String {
     fs::read_to_string(util::data_dir().join("web-cache.json")).unwrap_or_default()
