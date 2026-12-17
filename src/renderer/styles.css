@@ -31934,14 +31934,14 @@ html.show-scrollbars body.show-scrollbars :is(.my-wave-tracks-row, .artist-album
 
 /* Fork rail branding marks (assets/riff.svg) sized inside the upstream rail. */
 #btn-rail-expand-lib .rail-riff-logo {
-  width: 22px;
-  height: 22px;
+  width: 28px;
+  height: 28px;
   display: block;
   object-fit: contain;
 }
 .sb-collapse-riff-logo {
-  width: 18px;
-  height: 18px;
+  width: 22px;
+  height: 22px;
   display: block;
   flex: 0 0 auto;
   object-fit: contain;
