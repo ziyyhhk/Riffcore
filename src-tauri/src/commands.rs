@@ -209,7 +209,9 @@ pub async fn toggle_mini_window(app: AppHandle) -> bool {
         let _ = window.set_min_size(Some(tauri::Size::Logical(LogicalSize::new(280.0, 56.0))));
         // Slim capsule: the pill fills the window, so keep the height tight.
         let _ = window.set_size(LogicalSize::new(380.0, 64.0));
-        let _ = window.set_always_on_top(true);
+        // Deliberately NOT always-on-top: a floating window kept covering
+        // other apps and the flag could outlive the mini session.
+        let _ = window.set_always_on_top(false);
         true
     } else {
         // Keep `mini` set while restoring geometry: the Resized handler skips
