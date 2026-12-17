@@ -493,11 +493,12 @@ pub fn run() {
             let start_url = if first_run { "welcome.html" } else { "index.html" };
             #[cfg(any(target_os = "android", target_os = "ios"))]
             let bg = if first_run { tauri::window::Color(141, 94, 242, 255) } else { tauri::window::Color(0, 0, 0, 255) };
-            // Desktop windows are created transparent so the mini player's
-            // rounded capsule has real transparency around it; the page paints
-            // its own opaque background for the normal window.
+            // Desktop windows are created transparent-capable so the mini
+            // player's rounded capsule can be truly transparent around it, but
+            // the background starts opaque black (the normal look) and only
+            // `toggle_mini_window` clears it while the slim capsule is shown.
             #[cfg(not(any(target_os = "android", target_os = "ios")))]
-            let bg = tauri::window::Color(0, 0, 0, 0);
+            let bg = tauri::window::Color(0, 0, 0, 255);
             #[cfg(any(target_os = "android", target_os = "ios"))]
             let mobile = true;
             #[cfg(not(any(target_os = "android", target_os = "ios")))]

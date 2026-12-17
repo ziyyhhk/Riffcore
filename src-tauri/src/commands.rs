@@ -206,6 +206,9 @@ pub async fn toggle_mini_window(app: AppHandle) -> bool {
             let _ = window.unmaximize();
             tokio::time::sleep(std::time::Duration::from_millis(140)).await;
         }
+        // The window is created transparent-capable; clear the native
+        // background so the rounded capsule floats on the desktop.
+        let _ = window.set_background_color(Some(tauri::window::Color(0, 0, 0, 0)));
         // The default window shadow draws a 1px DWM frame + drop shadow around
         // the transparent mini window; turn it off before sizing so tao does
         // not add shadow insets to the requested 380x64 client size.
@@ -227,10 +230,12 @@ pub async fn toggle_mini_window(app: AppHandle) -> bool {
             .lock()
             .ok()
             .and_then(|guard| guard.as_ref().map(|m| (m.width, m.height, m.x, m.y, m.maximized)));
+        // Opaque background again: the normal window is not meant to be
+        // see-through, the page itself is translucent over this fill. Shadow
+        // back too, before sizing, so saved geometry accounts for insets.
+        let _ = window.set_background_color(Some(tauri::window::Color(0, 0, 0, 255)));
+        let _ = window.set_shadow(true);
         if let Some((width, height, x, y, maximized)) = saved {
-            // Restore the normal window's shadow/rounded frame before sizing so
-            // the saved geometry accounts for the shadow insets again.
-            let _ = window.set_shadow(true);
             let _ = window.set_size(LogicalSize::new(width, height));
             let _ = window.set_position(PhysicalPosition::new(x, y));
             if maximized {
