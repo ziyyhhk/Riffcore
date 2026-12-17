@@ -325,6 +325,69 @@ pub(crate) fn trim_working_sets() {
 #[cfg(not(windows))]
 pub(crate) fn trim_working_sets() {}
 
+/// Inline FFI for the topmost guard, kept out of `windows-sys` features for
+/// the same reason as `win_workingset`.
+#[cfg(windows)]
+mod win_zorder {
+    use std::ffi::c_void;
+
+    pub type Hwnd = *mut c_void;
+
+    pub const GWL_EXSTYLE: i32 = -20;
+    pub const WS_EX_TOPMOST: isize = 0x0000_0008;
+    pub const SWP_NOSIZE: u32 = 0x0001;
+    pub const SWP_NOMOVE: u32 = 0x0002;
+    pub const SWP_NOACTIVATE: u32 = 0x0010;
+    pub const SWP_NOOWNERZORDER: u32 = 0x0200;
+    pub const HWND_NOTOPMOST: Hwnd = -2isize as Hwnd;
+
+    #[link(name = "user32")]
+    extern "system" {
+        pub fn GetWindowLongW(hwnd: Hwnd, index: i32) -> i32;
+        pub fn SetWindowPos(
+            hwnd: Hwnd,
+            insert_after: Hwnd,
+            x: i32,
+            y: i32,
+            cx: i32,
+            cy: i32,
+            flags: u32,
+        ) -> i32;
+    }
+}
+
+/// Guarantee the main window is not always-on-top. On Windows a stale
+/// WS_EX_TOPMOST bit (older mini-player builds, or a third-party "always on
+/// top" tool) is cleared with Win32 directly, but only when the bit is set, so
+/// normal z-order and focus are never raised or disturbed.
+pub(crate) fn ensure_not_topmost(window: &tauri::WebviewWindow) {
+    #[cfg(target_os = "windows")]
+    {
+        if let Ok(hwnd) = window.hwnd() {
+            let raw = hwnd.0;
+            unsafe {
+                let style = win_zorder::GetWindowLongW(raw, win_zorder::GWL_EXSTYLE);
+                if (style as isize & win_zorder::WS_EX_TOPMOST) != 0 {
+                    let _ = win_zorder::SetWindowPos(
+                        raw,
+                        win_zorder::HWND_NOTOPMOST,
+                        0,
+                        0,
+                        0,
+                        0,
+                        win_zorder::SWP_NOMOVE
+                            | win_zorder::SWP_NOSIZE
+                                | win_zorder::SWP_NOACTIVATE
+                                | win_zorder::SWP_NOOWNERZORDER,
+                    );
+                }
+            }
+        }
+    }
+    // Keep the toolkit's internal flag in sync too; a no-op when unchanged.
+    let _ = window.set_always_on_top(false);
+}
+
 #[cfg(not(any(target_os = "android", target_os = "ios")))]
 fn add_shortcut_plugin(builder: tauri::Builder<tauri::Wry>) -> tauri::Builder<tauri::Wry> {
     builder.plugin(
@@ -536,6 +599,7 @@ pub fn run() {
                 .on_page_load(|window, payload| {
                     if payload.event() == PageLoadEvent::Finished {
                         let _ = window.show();
+                        ensure_not_topmost(&window);
                     }
                 })
                 .build()?;
@@ -546,9 +610,10 @@ pub fn run() {
             // while 0.1.17/0.1.18 shipped always-LOW at ~99-115 MB. LOW keeps
             // caches trimmed; scripts keep running so audio is unaffected.
             set_webview_memory_level(&window);
-            // Start non-topmost: the mini player is the only mode that floats,
-            // and a crashed/hung mini session must not leave the app on top.
-            let _ = window.set_always_on_top(false);
+            // Never topmost: the app is a normal desktop window in every mode,
+            // including mini player. A stale WS_EX_TOPMOST flag from an older
+            // build or a third-party pin is stripped at startup.
+            ensure_not_topmost(&window);
 
             // If the page never finishes loading, do not leave an invisible app running.
             #[cfg(not(any(target_os = "android", target_os = "ios")))]
@@ -558,6 +623,7 @@ pub fn run() {
                 std::thread::sleep(Duration::from_secs(3));
                 if fallback.is_visible().map(|visible| !visible).unwrap_or(true) {
                     let _ = fallback.show();
+                    ensure_not_topmost(&fallback);
                 }
             });
             }
@@ -598,6 +664,7 @@ pub fn run() {
                                 if let Some(window) = app.get_webview_window("main") {
                                     let _ = window.show();
                                     let _ = window.set_focus();
+                                    ensure_not_topmost(&window);
                                     set_webview_memory_level(&window);
                                     let state = app.state::<Shared>();
                                     if state.set_window_visible(true) {
@@ -633,6 +700,7 @@ pub fn run() {
                 let state = window.state::<Shared>();
                 let minimized = window.is_minimized().unwrap_or(false);
                 if let Some(webview) = window.app_handle().get_webview_window("main") {
+                    ensure_not_topmost(&webview);
                     set_webview_memory_level(&webview);
                 }
                 if minimized {
@@ -676,6 +744,7 @@ pub fn run() {
             }
             tauri::WindowEvent::Focused(_focused) => {
                 if let Some(webview) = window.app_handle().get_webview_window("main") {
+                    ensure_not_topmost(&webview);
                     set_webview_memory_level(&webview);
                 }
             }

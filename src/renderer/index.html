@@ -1717,6 +1717,21 @@ body:not(.home-next-to-search) .bs-home-circle { display: none !important; }
             <div class="setting-item">
               <div class="setting-item-top" style="align-items: center; justify-content: space-between;">
                 <div style="display: flex; flex-direction: column; gap: 2px;">
+                  <span class="setting-name">Window transparency</span>
+                  <span class="setting-hint" style="font-size: calc(12px * var(--font-scale, 1)); color: var(--md-sys-color-outline);">Let the desktop and apps behind the window show through. Off keeps the window solid.</span>
+                </div>
+                <div style="display: flex; align-items: center; gap: 8px;">
+                  <span class="setting-value" id="val-window-transparency">Off</span>
+                  <button class="btn-outline-pill" id="btn-reset-window-transparency" style="padding: 2px 10px; font-size: calc(12px * var(--font-scale, 1));">Reset</button>
+                </div>
+              </div>
+              <input type="range" class="pill-range" id="slider-window-transparency" min="0" max="90" step="5" value="0">
+              <div class="setting-hints"><span>Off</span><span>45%</span><span>90%</span></div>
+            </div>
+
+            <div class="setting-item">
+              <div class="setting-item-top" style="align-items: center; justify-content: space-between;">
+                <div style="display: flex; flex-direction: column; gap: 2px;">
                   <span class="setting-name" data-i18n>Floating panels blur</span>
                   <span class="setting-hint" data-i18n>Background blur intensity for floating sheets, menus, and overlays</span>
                 </div>

@@ -8237,12 +8237,8 @@ function bindCoverHoldZoom(wrapEl) {
     el.sliderUiAlpha.addEventListener('input', (e) => {
       const val = Math.max(20, Math.min(100, parseInt(e.target.value, 10) || 100));
       if (el.valUiAlpha) el.valUiAlpha.textContent = `${val}%`;
-      document.documentElement.style.setProperty('--ui-alpha', `${val}%`);
-      document.body.classList.toggle('ui-translucent', val < 100);
-      if (window.electronAPI && window.electronAPI.setWindowTransparent) {
-        window.electronAPI.setWindowTransparent(val < 100);
-      }
       localStorage.setItem('riff_ui_alpha', val.toString());
+      if (window.applyWindowAppearance) window.applyWindowAppearance();
       refreshCachedThemeColors();
     });
   }
@@ -8252,12 +8248,28 @@ function bindCoverHoldZoom(wrapEl) {
       const val = 100;
       if (el.sliderUiAlpha) el.sliderUiAlpha.value = val;
       if (el.valUiAlpha) el.valUiAlpha.textContent = `${val}%`;
-      document.documentElement.style.setProperty('--ui-alpha', `${val}%`);
-      document.body.classList.remove('ui-translucent');
-      if (window.electronAPI && window.electronAPI.setWindowTransparent) {
-        window.electronAPI.setWindowTransparent(false);
-      }
       localStorage.setItem('riff_ui_alpha', val.toString());
+      if (window.applyWindowAppearance) window.applyWindowAppearance();
+      refreshCachedThemeColors();
+    });
+  }
+
+  if (el.sliderWindowTransparency) {
+    el.sliderWindowTransparency.addEventListener('input', (e) => {
+      const val = Math.max(0, Math.min(90, parseInt(e.target.value, 10) || 0));
+      if (el.valWindowTransparency) el.valWindowTransparency.textContent = val > 0 ? `${val}%` : 'Off';
+      localStorage.setItem('riff_window_transparency', val.toString());
+      if (window.applyWindowAppearance) window.applyWindowAppearance();
+      refreshCachedThemeColors();
+    });
+  }
+
+  if (el.btnResetWindowTransparency) {
+    el.btnResetWindowTransparency.addEventListener('click', () => {
+      if (el.sliderWindowTransparency) el.sliderWindowTransparency.value = 0;
+      if (el.valWindowTransparency) el.valWindowTransparency.textContent = 'Off';
+      localStorage.setItem('riff_window_transparency', '0');
+      if (window.applyWindowAppearance) window.applyWindowAppearance();
       refreshCachedThemeColors();
     });
   }
@@ -9479,11 +9491,19 @@ function bindCoverHoldZoom(wrapEl) {
         if (savedLyricsOn && window.electronAPI.setMiniLyrics) {
           await window.electronAPI.setMiniLyrics(true);
         }
-      } else if (window.electronAPI.setWindowTransparent) {
+      } else if (typeof window.applyWindowAppearance === 'function') {
         // Leaving mini restores an opaque background in Rust; re-apply the
-        // user's UI opacity choice so a translucent main window stays so.
-        const alpha = parseInt(localStorage.getItem('riff_ui_alpha') || '100', 10);
-        window.electronAPI.setWindowTransparent(alpha < 100);
+        // dedicated window transparency setting (interface opacity never
+        // controls the native window).
+        window.applyWindowAppearance({ forceNative: true });
+      } else if (window.electronAPI && window.electronAPI.setWindowTransparent) {
+        const transparency = typeof window.getWindowTransparency === 'function'
+          ? window.getWindowTransparency()
+          : (parseInt(localStorage.getItem('riff_window_transparency') || '0', 10) || 0);
+        try {
+          const pending = window.electronAPI.setWindowTransparent(transparency > 0);
+          if (pending && typeof pending.catch === 'function') pending.catch(() => {});
+        } catch (_) {}
       }
     }
   }

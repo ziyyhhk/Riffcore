@@ -1330,22 +1330,74 @@ window.currentWaveFocusedIndex = currentWaveFocusedIndex;
   document.documentElement.style.setProperty('--banner-fade-end', `${savedBannerFade}%`);
   applyBannerFit(savedBannerFit);
 
+  function getWindowTransparency() {
+    const raw = parseInt(localStorage.getItem('riff_window_transparency') || '0', 10);
+    return Math.max(0, Math.min(90, isNaN(raw) ? 0 : raw));
+  }
+  window.getWindowTransparency = getWindowTransparency;
+
+  function applyCustomBgOpacity() {
+    const customBg = document.getElementById('custom-bg');
+    if (!customBg) return;
+    const rawOpacity = parseInt(localStorage.getItem('riff_bg_opacity') ?? '100', 10);
+    const base = Math.max(5, Math.min(100, isNaN(rawOpacity) ? 100 : rawOpacity)) / 100;
+    // The custom background fades with window transparency so the desktop
+    // behind actually shows through instead of being covered by the media.
+    const factor = (100 - getWindowTransparency()) / 100;
+    customBg.style.opacity = String(Math.round(base * factor * 1000) / 1000);
+  }
+  window.applyCustomBgOpacity = applyCustomBgOpacity;
+
+  let lastNativeTransparent = null;
+
+  // Single place that applies interface opacity and the separate window
+  // transparency setting. --ui-alpha only drives surface/background alpha
+  // (text uses --text-alpha), so scaling it by the window's remaining opacity
+  // lets the desktop behind show through without dimming text. The native
+  // window is only made transparent by the dedicated Window transparency
+  // setting, never by lowering interface opacity alone.
+  function applyWindowAppearance(opts) {
+    const rawUi = parseInt(localStorage.getItem('riff_ui_alpha') || '100', 10);
+    const uiAlpha = Math.max(20, Math.min(100, isNaN(rawUi) ? 100 : rawUi));
+    const transparency = getWindowTransparency();
+    const effective = Math.max(1, Math.round(uiAlpha * (100 - transparency) / 100));
+
+    document.documentElement.style.setProperty('--ui-alpha', `${effective}%`);
+    document.documentElement.style.setProperty('--text-alpha', `100%`);
+    const translucent = effective < 100;
+    document.body.classList.toggle('ui-translucent', translucent);
+    document.documentElement.classList.toggle('window-translucent', transparency > 0);
+    document.body.classList.toggle('window-translucent', transparency > 0);
+
+    const isMini = document.body.classList.contains('mini');
+    const wantNativeTransparent = transparency > 0;
+    if ((!isMini || (opts && opts.forceNative)) && window.electronAPI && window.electronAPI.setWindowTransparent) {
+      if (lastNativeTransparent !== wantNativeTransparent || (opts && opts.forceNative)) {
+        lastNativeTransparent = wantNativeTransparent;
+        try {
+          const pending = window.electronAPI.setWindowTransparent(wantNativeTransparent);
+          if (pending && typeof pending.catch === 'function') pending.catch(() => {});
+        } catch (_) {}
+      }
+    }
+    applyCustomBgOpacity();
+    return { uiAlpha, transparency, effective };
+  }
+  window.applyWindowAppearance = applyWindowAppearance;
+
   function applyUiOpacity() {
     const rawUi = parseInt(localStorage.getItem('riff_ui_alpha') || '100', 10);
     const uiAlpha = Math.max(20, Math.min(100, isNaN(rawUi) ? 100 : rawUi));
 
-    document.documentElement.style.setProperty('--ui-alpha', `${uiAlpha}%`);
-    document.documentElement.style.setProperty('--text-alpha', `100%`);
-    document.body.classList.toggle('ui-translucent', uiAlpha < 100);
-    // Below 100% the window background must be transparent too, otherwise the
-    // opacity slider just fades the UI toward black instead of showing the
-    // desktop/apps behind the window.
-    if (window.electronAPI && window.electronAPI.setWindowTransparent) {
-      try { window.electronAPI.setWindowTransparent(uiAlpha < 100); } catch (_) {}
-    }
+    applyWindowAppearance();
 
     if (el.sliderUiAlpha) el.sliderUiAlpha.value = uiAlpha;
     if (el.valUiAlpha) el.valUiAlpha.textContent = `${uiAlpha}%`;
+    const windowTransparency = getWindowTransparency();
+    const sliderWindowT = document.getElementById('slider-window-transparency');
+    const valWindowT = document.getElementById('val-window-transparency');
+    if (sliderWindowT) sliderWindowT.value = windowTransparency;
+    if (valWindowT) valWindowT.textContent = windowTransparency > 0 ? `${windowTransparency}%` : 'Off';
 
     const rawBlur = parseInt(localStorage.getItem('riff_panel_blur') ?? '24', 10);
     const panelBlur = Math.max(0, Math.min(48, isNaN(rawBlur) ? 24 : rawBlur));
@@ -1622,7 +1674,7 @@ window.currentWaveFocusedIndex = currentWaveFocusedIndex;
 
     if (btnRemoveCustomBg) btnRemoveCustomBg.disabled = false;
     customBg.style.display = 'block';
-    customBg.style.opacity = (opacityVal / 100).toString();
+    applyCustomBgOpacity();
     customBg.style.filter = 'none';
 
     const currentMedia = customBg.firstElementChild;
@@ -1720,8 +1772,7 @@ window.currentWaveFocusedIndex = currentWaveFocusedIndex;
       const v = parseInt(e.target.value, 10);
       if (valBgOpacity) valBgOpacity.textContent = `${v}%`;
       localStorage.setItem('riff_bg_opacity', String(v));
-      const customBg = document.getElementById('custom-bg');
-      if (customBg) customBg.style.opacity = (v / 100).toString();
+      applyCustomBgOpacity();
     };
     sliderBgOpacity.addEventListener('input', onBgOpacity);
     sliderBgOpacity.addEventListener('change', onBgOpacity);

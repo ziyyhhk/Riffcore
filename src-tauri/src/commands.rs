@@ -158,13 +158,26 @@ pub fn window_close(app: AppHandle) {
     }
 }
 
-/// Let the UI opacity setting actually show what is behind the window:
-/// transparent native background when the user picks less than 100%, opaque
-/// black otherwise. The mini player manages its own background, so callers
-/// should only apply the opaque case after leaving mini mode.
+/// Dedicated Window transparency setting: transparent native background when
+/// enabled, opaque black when off. Interface opacity never controls this.
+/// Mini mode owns its own transparent background, so normal-window calls are
+/// ignored while mini is active. The frontend re-applies this after leaving
+/// mini mode.
 #[cfg(not(any(target_os = "android", target_os = "ios")))]
 #[tauri::command]
-pub fn set_window_transparent(app: AppHandle, transparent: bool) -> bool {
+pub fn set_window_transparent(
+    app: AppHandle,
+    state: State<'_, Shared>,
+    transparent: bool,
+) -> bool {
+    let is_mini = state
+        .mini
+        .lock()
+        .map(|guard| guard.is_some())
+        .unwrap_or(false);
+    if is_mini {
+        return false;
+    }
     if let Some(window) = app.get_webview_window("main") {
         let color = if transparent {
             tauri::window::Color(0, 0, 0, 0)
@@ -178,7 +191,11 @@ pub fn set_window_transparent(app: AppHandle, transparent: bool) -> bool {
 
 #[cfg(any(target_os = "android", target_os = "ios"))]
 #[tauri::command]
-pub fn set_window_transparent(_app: AppHandle, _transparent: bool) -> bool {
+pub fn set_window_transparent(
+    _app: AppHandle,
+    _state: State<'_, Shared>,
+    _transparent: bool,
+) -> bool {
     false
 }
 
@@ -242,7 +259,7 @@ pub async fn toggle_mini_window(app: AppHandle) -> bool {
         let _ = window.set_size(LogicalSize::new(380.0, 64.0));
         // Deliberately NOT always-on-top: a floating window kept covering
         // other apps and the flag could outlive the mini session.
-        let _ = window.set_always_on_top(false);
+        crate::ensure_not_topmost(&window);
         true
     } else {
         // Keep `mini` set while restoring geometry: the Resized handler skips
@@ -272,7 +289,7 @@ pub async fn toggle_mini_window(app: AppHandle) -> bool {
             let _ = guard.take();
         }
         // Clear always-on-top last so nothing re-applies it during restore.
-        let _ = window.set_always_on_top(false);
+        crate::ensure_not_topmost(&window);
         if let Ok(mut height) = state.mini_lyrics_height.lock() {
             *height = None;
         }

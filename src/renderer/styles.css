@@ -32033,3 +32033,17 @@ body.unfocused .cover-container.spinning, body.app-paused .cover-container.spinn
   opacity: 1 !important;
   transform: scale(1) !important;
 }
+
+/* Window transparency is its own setting: when active, the native window is
+   see-through and the page canvas must not paint an opaque backdrop. */
+html.window-translucent {
+  background: transparent !important;
+}
+
+/* At 100% interface opacity nothing is translucent (no desktop bleed), but a
+   custom app background must still be visible as the app backdrop instead of
+   being covered by the main content sheet. */
+body:not(.ui-translucent):not(.mini):is(.has-custom-bg, .has-video-bg) #main-content,
+body:not(.ui-translucent):not(.mini):is(.has-custom-bg, .has-video-bg) .main-content {
+  background: transparent !important;
+}
