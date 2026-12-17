@@ -169,40 +169,61 @@ pub fn toggle_mini_window(app: AppHandle, state: State<'_, Shared>) -> bool {
     let Some(window) = app.get_webview_window("main") else {
         return false;
     };
-    let mut mini = match state.mini.lock() {
-        Ok(guard) => guard,
-        Err(poisoned) => poisoned.into_inner(),
+    // Never hold the `mini` lock across window API calls: on Windows those
+    // dispatch window events synchronously, and the Resized handler locks the
+    // same mutex (persist_window_state), which deadlocked the whole app.
+    let entering = {
+        let mut mini = match state.mini.lock() {
+            Ok(guard) => guard,
+            Err(poisoned) => poisoned.into_inner(),
+        };
+        if mini.is_none() {
+            let scale = window.scale_factor().unwrap_or(1.0).max(0.5);
+            let inner = window
+                .inner_size()
+                .unwrap_or(tauri::PhysicalSize::new(1280, 800));
+            let position = window
+                .outer_position()
+                .unwrap_or(PhysicalPosition::new(0, 0));
+            *mini = Some(MiniWindowState {
+                width: inner.width as f64 / scale,
+                height: inner.height as f64 / scale,
+                x: position.x,
+                y: position.y,
+                maximized: window.is_maximized().unwrap_or(false),
+            });
+            true
+        } else {
+            false
+        }
     };
-    if mini.is_none() {
-        let scale = window.scale_factor().unwrap_or(1.0).max(0.5);
-        let inner = window
-            .inner_size()
-            .unwrap_or(tauri::PhysicalSize::new(1280, 800));
-        let position = window
-            .outer_position()
-            .unwrap_or(PhysicalPosition::new(0, 0));
-        *mini = Some(MiniWindowState {
-            width: inner.width as f64 / scale,
-            height: inner.height as f64 / scale,
-            x: position.x,
-            y: position.y,
-            maximized: window.is_maximized().unwrap_or(false),
-        });
+    if entering {
         let _ = window.unmaximize();
         let _ = window.set_min_size(Some(tauri::Size::Logical(LogicalSize::new(280.0, 115.0))));
         let _ = window.set_size(LogicalSize::new(380.0, 160.0));
         let _ = window.set_always_on_top(true);
         true
     } else {
-        let saved = mini.take();
+        // Keep `mini` set while restoring geometry: the Resized handler skips
+        // persisting bounds while mini is active, so the compact 380x160 rect
+        // can never overwrite the normal window state. Values are read by copy
+        // and the flag is cleared only after all window calls are done.
+        let saved = state
+            .mini
+            .lock()
+            .ok()
+            .and_then(|guard| guard.as_ref().map(|m| (m.width, m.height, m.x, m.y, m.maximized)));
         let _ = window.set_always_on_top(false);
-        let _ = window.set_min_size(Some(tauri::Size::Logical(LogicalSize::new(800.0, 540.0))));
-        if let Some(saved) = saved {
-            let _ = window.set_size(LogicalSize::new(saved.width, saved.height));
-            let _ = window.set_position(PhysicalPosition::new(saved.x, saved.y));
-            if saved.maximized {
+        if let Some((width, height, x, y, maximized)) = saved {
+            let _ = window.set_size(LogicalSize::new(width, height));
+            let _ = window.set_position(PhysicalPosition::new(x, y));
+            if maximized {
                 let _ = window.maximize();
             }
+        }
+        let _ = window.set_min_size(Some(tauri::Size::Logical(LogicalSize::new(800.0, 540.0))));
+        if let Ok(mut guard) = state.mini.lock() {
+            let _ = guard.take();
         }
         if let Ok(mut height) = state.mini_lyrics_height.lock() {
             *height = None;

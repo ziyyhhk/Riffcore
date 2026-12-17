@@ -50,7 +50,6 @@
 }
 
 .rs--at-risk .rs-flame {
-  animation: rs-pulse 1.5s ease-in-out infinite;
   transform-origin: 50% 85%;
 }
 
@@ -160,11 +159,11 @@
 }
 
 .rs--at-risk .rs-track {
-  background: rgba(245, 158, 11, 0.25);
+  background: rgba(154, 160, 166, 0.25);
 }
 
 .rs--at-risk .rs-track-fill {
-  background: #F59E0B;
+  background: #9AA0A6;
 }
 
 .rs--dead .rs-track-fill,

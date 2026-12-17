@@ -196,9 +196,10 @@
       return count;
     }
 
+    var result;
     if (todayQualified) {
       var expiresActive = addDaysToDayKey(today, 1);
-      return {
+      result = {
         count: runEndingAt(today),
         state: 'active',
         todayQualified: true,
@@ -207,10 +208,8 @@
         expiresDayKey: expiresActive,
         nextDeadlineTs: dayStartTs(expiresActive, tz) + DAY_MS
       };
-    }
-
-    if (yesterdayQualified) {
-      return {
+    } else if (yesterdayQualified) {
+      result = {
         count: runEndingAt(yesterday),
         state: 'at-risk',
         todayQualified: false,
@@ -219,17 +218,46 @@
         expiresDayKey: today,
         nextDeadlineTs: dayStartTs(today, tz) + DAY_MS
       };
+    } else {
+      result = {
+        count: 0,
+        state: 'dead',
+        todayQualified: false,
+        lastQualifiedDayKey: last,
+        yesterdayQualified: false,
+        expiresDayKey: null,
+        nextDeadlineTs: null
+      };
     }
 
-    return {
-      count: 0,
-      state: 'dead',
-      todayQualified: false,
-      lastQualifiedDayKey: last,
-      yesterdayQualified: false,
-      expiresDayKey: null,
-      nextDeadlineTs: null
-    };
+    // Hour-based grace window: the streak stays lit for 24h after the last
+    // full song, turns grey ("listen to keep it") from 24h to 48h, and dies
+    // after 48h without a listen. Future-dated entries never count.
+    var lastTs = null;
+    if (Array.isArray(history)) {
+      for (var j = 0; j < history.length; j++) {
+        var entry = history[j];
+        if (!qualifies(entry)) continue;
+        var ts = toMs(entryTimestamp(entry));
+        if (!Number.isFinite(ts) || ts > nowMs) continue;
+        if (lastTs == null || ts > lastTs) lastTs = ts;
+      }
+    }
+    if (lastTs != null) {
+      var elapsed = nowMs - lastTs;
+      if (elapsed >= 48 * 3600000) {
+        result.state = 'dead';
+        result.count = 0;
+        result.expiresDayKey = null;
+        result.nextDeadlineTs = null;
+      } else if (elapsed >= 24 * 3600000) {
+        result.state = 'at-risk';
+        result.count = runEndingAt(last);
+      } else {
+        result.state = 'active';
+      }
+    }
+    return result;
   }
 
   // Pure: never mutates `state`, the history, or `entry`; returns a fresh computeStreak() result.

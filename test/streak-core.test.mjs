@@ -172,9 +172,30 @@ test('computeStreak: tz offset pushes a play over midnight into today', () => {
   assert.equal(shifted.todayQualified, true);
   assert.equal(shifted.lastQualifiedDayKey, '2026-03-16');
   assert.equal(shifted.nextDeadlineTs, T('2026-03-18T00:00:00.000Z') - 120 * 60000);
+  // Same 1.5h-old play: inside the 24h grace window, so the streak stays lit
+  // even though it is a different calendar day in UTC.
   const utc = computeStreak([entry], { now });
-  assert.equal(utc.state, 'at-risk');
+  assert.equal(utc.state, 'active');
   assert.equal(utc.lastQualifiedDayKey, '2026-03-15');
+});
+
+test('computeStreak: hour-based grace window (24h grey, 48h dead)', () => {
+  const history = [fullOn('2026-03-14')]; // last full song at 12:00Z
+  // 23h later: still lit.
+  assert.equal(computeStreak(history, { now: T('2026-03-15T11:00:00.000Z') }).state, 'active');
+  // Exactly 24h: grey, run count preserved.
+  const grey = computeStreak(history, { now: T('2026-03-15T12:00:00.000Z') });
+  assert.equal(grey.state, 'at-risk');
+  assert.equal(grey.count, 1);
+  // 47h: still grey (needs a full song to re-light).
+  assert.equal(computeStreak(history, { now: T('2026-03-16T11:00:00.000Z') }).state, 'at-risk');
+  // 48h: dead.
+  const dead = computeStreak(history, { now: T('2026-03-16T12:00:00.000Z') });
+  assert.equal(dead.state, 'dead');
+  assert.equal(dead.count, 0);
+  // A new full song re-lights it.
+  const relit = computeStreak([...history, fullOn('2026-03-16')], { now: T('2026-03-16T12:30:00.000Z') });
+  assert.equal(relit.state, 'active');
 });
 
 test('computeStreak: future-dated entries do not count', () => {
