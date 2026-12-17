@@ -16739,7 +16739,7 @@ function bindCoverHoldZoom(wrapEl) {
           <img class="riff-recap-bare-logo" src="../../assets/riff.svg" alt="Riff" draggable="false">
           <div class="riff-recap-text-col">
             <span class="riff-recap-badge" id="riff-recap-pc-period">2026 YEARLY RECAP</span>
-            <h3 class="riff-recap-title" data-i18n>Your Riff Recap is here</h3>
+            <h3 class="riff-recap-title" data-i18n>Your Riffcore Recap is here</h3>
             <p class="riff-recap-sub" id="riff-recap-pc-sub" data-i18n>See your top tracks, artists, and presets.</p>
           </div>
         </div>
@@ -16831,23 +16831,26 @@ function bindCoverHoldZoom(wrapEl) {
     overlay.className = 'riff-recap-story-overlay';
 
     let htmlDoc = '';
+    // The bundled story carries the Riffcore-only slides (numbers, best day,
+    // rhythm, genre, platform split), so it is the primary copy; the upstream
+    // remote story stays as fallback if the local file is missing.
     try {
-      const ctrl = new AbortController();
-      const tId = setTimeout(() => ctrl.abort(), 6500);
-      const res = await fetch(`${RECAP_REMOTE_HTML_URL}?_t=${Date.now()}`, { signal: ctrl.signal });
-      clearTimeout(tId);
-      if (res && res.ok) {
-        const txt = await res.text();
-        if (txt && txt.includes('<html')) htmlDoc = txt;
+      const localRes = await fetch(`recap/riffrecap.html?_t=${Date.now()}`);
+      if (localRes && localRes.ok) {
+        const localTxt = await localRes.text();
+        if (localTxt && localTxt.includes('<html')) htmlDoc = localTxt;
       }
     } catch (_) {}
 
     if (!htmlDoc) {
       try {
-        const localRes = await fetch('recap/riffrecap.html');
-        if (localRes && localRes.ok) {
-          const localTxt = await localRes.text();
-          if (localTxt && localTxt.includes('<html')) htmlDoc = localTxt;
+        const ctrl = new AbortController();
+        const tId = setTimeout(() => ctrl.abort(), 6500);
+        const res = await fetch(`${RECAP_REMOTE_HTML_URL}?_t=${Date.now()}`, { signal: ctrl.signal });
+        clearTimeout(tId);
+        if (res && res.ok) {
+          const txt = await res.text();
+          if (txt && txt.includes('<html')) htmlDoc = txt;
         }
       } catch (_) {}
     }
@@ -16858,7 +16861,7 @@ function bindCoverHoldZoom(wrapEl) {
           <button type="button" class="riff-recap-error-close" id="btn-recap-error-close" aria-label="Close">
             <svg width="18" height="18" viewBox="0 0 24 24" fill="currentColor"><path d="M18.4765 4.46967C18.7694 4.17683 19.2442 4.1768 19.5371 4.46967C19.8299 4.76255 19.8299 5.23734 19.5371 5.53022L13.0634 12.0029L19.5302 18.4697C19.823 18.7626 19.8231 19.2374 19.5302 19.5302C19.2374 19.8231 18.7626 19.823 18.4697 19.5302L12.0029 13.0634L5.53705 19.5302C5.24417 19.823 4.76938 19.823 4.47651 19.5302C4.18363 19.2373 4.18367 18.7626 4.47651 18.4697L10.9423 12.0029L4.46967 5.53022C4.17678 5.23732 4.17678 4.76256 4.46967 4.46967C4.76256 4.17678 5.23732 4.17678 5.53022 4.46967L12.0029 10.9423L18.4765 4.46967Z"/></svg>
           </button>
-          <span class="riff-recap-error-text">Couldn't load Riff Recap.</span>
+          <span class="riff-recap-error-text">Couldn't load Riffcore Recap.</span>
         </div>
       `;
       document.body.appendChild(overlay);

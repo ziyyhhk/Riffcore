@@ -1020,6 +1020,89 @@ window.rememberWaveShown = window.rememberWaveShown || function(fresh) {};
     } catch (_) {}
   }
 
+  var RECAP_GENRE_VOCAB = [
+    { genre: 'depressed', label: 'Depressed / Sad', keywords: ['sad', 'depress', 'melancholy', 'lonely', 'crying', 'tears', 'heartbreak', 'misery', 'alone', 'hurt', 'painful', 'pain', 'solitude', 'dead', 'scar', 'sinking', 'unwanted', 'let down', 'nihilist'] },
+    { genre: 'breakcore', label: 'Breakcore', keywords: ['breakcore', 'break core', 'speedcore', 'uptempo', 'hardcore'] },
+    { genre: 'lofi', label: 'Lo-Fi', keywords: ['lo-fi', 'lofi', 'lo fi'] },
+    { genre: 'jazz', label: 'Jazz', keywords: ['jazz', 'bossa', 'bossanova', 'bossa nova', 'café', 'cafe', 'coffee jazz', 'swing'] },
+    { genre: 'ambient', label: 'Ambient & Sleep', keywords: ['ambient', 'sleep', 'meditation', 'healing', 'relax', 'rain sounds', 'asc', 'binaural', 'calm', 'stress relief'] },
+    { genre: 'indie', label: 'Indie / Slowcore', keywords: ['indie', 'slowcore', 'shoegaze', 'dream pop', 'bedroom pop'] },
+    { genre: 'phonk', label: 'Phonk', keywords: ['phonk', 'drift phonk'] },
+    { genre: 'nightcore', label: 'Nightcore', keywords: ['nightcore'] },
+    { genre: 'rock', label: 'Rock', keywords: ['rock', 'punk', 'grunge', 'alternative'] },
+    { genre: 'pop', label: 'Pop', keywords: ['pop'] },
+    { genre: 'electronic', label: 'Electronic', keywords: ['electronic', 'edm', 'techno', 'house', 'dubstep', 'trance'] },
+    { genre: 'hiphop', label: 'Hip-Hop / Rap', keywords: ['hip-hop', 'hip hop', 'rap'] },
+    { genre: 'metal', label: 'Metal', keywords: ['metal', 'deathcore', 'metalcore'] },
+    { genre: 'instrumental', label: 'Instrumental / Piano', keywords: ['instrumental', 'piano', 'orchestral', 'classical', 'guitar instrumental', 'acoustic guitar'] },
+    { genre: 'vaporwave', label: 'Vaporwave', keywords: ['vaporwave', 'vapor'] }
+  ];
+  var RECAP_MONTH_SHORT = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
+  var RECAP_MONTH_FULL = ['January', 'February', 'March', 'April', 'May', 'June', 'July', 'August', 'September', 'October', 'November', 'December'];
+  var RECAP_DAYPART_LABELS = ['Early Bird', 'Daytime Cruiser', 'Golden Hour Listener', 'Night Owl'];
+
+  function recapClassifyGenreText(text) {
+    const t = String(text || '').toLowerCase();
+    if (!t) return null;
+    for (const v of RECAP_GENRE_VOCAB) {
+      for (const kw of v.keywords) {
+        if (t.includes(kw)) return v;
+      }
+    }
+    return null;
+  }
+
+  function recapTrackTagText(track) {
+    if (!track || typeof track !== 'object') return '';
+    const parts = [];
+    [track.genre, track.genres, track.tags, track.vibeTags, track.mood, track.tag].forEach(val => {
+      if (Array.isArray(val)) {
+        val.forEach(x => { if (x != null && String(x).trim()) parts.push(String(x)); });
+      } else if (val != null && String(val).trim()) {
+        parts.push(String(val));
+      }
+    });
+    return parts.join(' ');
+  }
+
+  function recapEntryTrackKey(item) {
+    if (!item) return '';
+    const byId = item.id || item.trackId;
+    if (byId) return String(byId);
+    const a = String(item.artist || '').trim().toLowerCase();
+    const t = String(item.title || '').trim().toLowerCase();
+    return `${a}:${t}`;
+  }
+
+  function recapLocalDateKey(d) {
+    return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
+  }
+
+  function recapShortDateLabel(d) {
+    return `${RECAP_MONTH_SHORT[d.getMonth()]} ${d.getDate()}`;
+  }
+
+  function recapHourLabel(hour) {
+    const h = ((Number(hour) % 24) + 24) % 24;
+    const suffix = h < 12 ? 'AM' : 'PM';
+    const hh = h % 12 === 0 ? 12 : h % 12;
+    return `${hh} ${suffix}`;
+  }
+
+  function recapNormalizePlatform(item) {
+    let raw = String((item && (item.source || item.platform)) || '').trim().toLowerCase();
+    if (!raw && item && (item.id || item.trackId)) {
+      const m = String(item.id || item.trackId).match(/^([a-z]+):/i);
+      if (m) raw = m[1].toLowerCase();
+    }
+    if (raw === 'ytmusic' || raw === 'youtube' || raw === 'yt') return { platform: 'ytmusic', label: 'YouTube Music' };
+    if (raw === 'soundcloud' || raw === 'sc') return { platform: 'soundcloud', label: 'SoundCloud' };
+    if (raw === 'local') return { platform: 'local', label: 'Local' };
+    if (raw === 'tiktok') return { platform: 'tiktok', label: 'TikTok' };
+    if (raw === 'deezer') return { platform: 'deezer', label: 'Deezer' };
+    return { platform: 'other', label: 'Other' };
+  }
+
   function computeRecapStats(period = 'monthly') {
     const now = new Date();
     const isYearly = period === 'yearly' || now.getMonth() === 11;
@@ -1050,8 +1133,36 @@ window.rememberWaveShown = window.rememberWaveShown || function(fresh) {};
     const presetCounts = new Map();
     const artistMap = new Map();
     const trackMap = new Map();
+    const hourSec = new Array(24).fill(0);
+    const dayMap = new Map();
+    const monthSec = new Array(12).fill(0);
+    const platformSec = new Map();
+    const genrePlays = new Map();
+    const trackIds = new Set();
+    let classifiedPlays = 0;
 
     if (entries.length > 0) {
+      const trackRefByKey = new Map();
+      try {
+        const refLists = [];
+        if (typeof state !== 'undefined' && state) {
+          if (Array.isArray(state.history)) refLists.push(state.history);
+          if (Array.isArray(state.favorites)) refLists.push(state.favorites);
+        }
+        for (const list of refLists) {
+          for (const tr of list) {
+            if (!tr) continue;
+            const k = (typeof getTrackStatId === 'function' ? getTrackStatId(tr) : '') || tr.id || '';
+            if (k && !trackRefByKey.has(String(k))) trackRefByKey.set(String(k), tr);
+          }
+        }
+      } catch (_) {}
+      const entryTrackRef = (item) => {
+        const key = recapEntryTrackKey(item);
+        const direct = trackRefByKey.get(key);
+        if (direct) return direct;
+        return trackRefByKey.get(key.replace(/^[a-z]+:/i, '')) || null;
+      };
       for (const item of entries) {
         const sec = Math.max(15, Number(item.sec ?? item.playedSec) || 0);
         totalSec += sec;
@@ -1089,6 +1200,23 @@ window.rememberWaveShown = window.rememberWaveShown || function(fresh) {};
         prevT.sec += sec;
         if (!prevT.cover && item.cover) prevT.cover = item.cover;
         trackMap.set(tKey, prevT);
+
+        trackIds.add(tKey);
+        hourSec[hr] += sec;
+        const dayKey = recapLocalDateKey(d);
+        const prevDay = dayMap.get(dayKey) || { dateKey: dayKey, sec: 0, plays: 0 };
+        prevDay.sec += sec;
+        prevDay.plays += 1;
+        dayMap.set(dayKey, prevDay);
+        monthSec[d.getMonth()] += sec;
+        const plat = recapNormalizePlatform(item);
+        platformSec.set(plat.label, (platformSec.get(plat.label) || 0) + sec);
+        const genreText = `${recapTrackTagText(entryTrackRef(item))} ${item.title || ''} ${item.artist || ''} ${item.album || ''}`;
+        const genreHit = recapClassifyGenreText(genreText);
+        if (genreHit) {
+          genrePlays.set(genreHit.genre, (genrePlays.get(genreHit.genre) || 0) + 1);
+          classifiedPlays += 1;
+        }
       }
     } else {
       const statsMap = getTrackStatsMap();
@@ -1200,6 +1328,76 @@ window.rememberWaveShown = window.rememberWaveShown || function(fresh) {};
     const minutes = Math.max(1, Math.round(totalSec / 60));
     const hours = Number((minutes / 60).toFixed(1));
 
+    let bestDay = null;
+    dayMap.forEach(day => {
+      if (!bestDay || day.plays > bestDay.plays || (day.plays === bestDay.plays && day.dateKey < bestDay.dateKey)) {
+        bestDay = { dateKey: day.dateKey, plays: day.plays, minutes: Math.max(1, Math.round(day.sec / 60)) };
+      }
+    });
+    if (bestDay) {
+      const bd = new Date(bestDay.dateKey + 'T12:00:00');
+      bestDay.label = recapShortDateLabel(bd);
+    }
+    const monthlyMinutes = monthSec.map(s => Math.round(s / 60));
+    let biggestMonth = null;
+    monthlyMinutes.forEach((m, i) => {
+      if (m > 0 && (!biggestMonth || m > biggestMonth.minutes)) {
+        biggestMonth = { index: i, label: RECAP_MONTH_FULL[i], minutes: m };
+      }
+    });
+    let peakHourIndex = 0;
+    hourSec.forEach((s, i) => { if (s > hourSec[peakHourIndex]) peakHourIndex = i; });
+    const peakHour = { hour: peakHourIndex, label: recapHourLabel(peakHourIndex) };
+    const todMax = Math.max(...timeOfDay);
+    const dominantIdx = timeOfDay.indexOf(todMax);
+    const daypart = {
+      label: RECAP_DAYPART_LABELS[dominantIdx] || 'Night Owl',
+      dominantPct: todMax,
+      nightPct: timeOfDay[3]
+    };
+    const firstSeenMap = new Map();
+    for (const item of allLogs) {
+      // Estimated (backfilled) plays don't prove when a track was first heard.
+      if (!item || item.estimated) continue;
+      const k = recapEntryTrackKey(item);
+      const ts = Number(item.ts) || 0;
+      if (k && (!firstSeenMap.has(k) || ts < firstSeenMap.get(k))) firstSeenMap.set(k, ts);
+    }
+    let discoveryCount = 0;
+    trackIds.forEach(k => {
+      const first = firstSeenMap.get(k);
+      if (first != null && first >= startTs && first < endTs) discoveryCount += 1;
+    });
+    let topTrackSinceLabel = '';
+    if (topTracks.length > 0) {
+      const topKey = String(topTracks[0].id || '');
+      let earliest = 0;
+      for (const item of allLogs) {
+        if (!item || recapEntryTrackKey(item) !== topKey) continue;
+        const ts = Number(item.ts) || 0;
+        if (ts && (!earliest || ts < earliest)) earliest = ts;
+      }
+      if (earliest) topTrackSinceLabel = recapShortDateLabel(new Date(earliest));
+    }
+    const platformTotal = Array.from(platformSec.values()).reduce((a, b) => a + b, 0) || 1;
+    const platformSplit = Array.from(platformSec.entries())
+      .sort((a, b) => b[1] - a[1])
+      .map(([label, sec]) => ({
+        platform: label.toLowerCase().replace(/[^a-z]+/g, '-').replace(/^-|-$/g, ''),
+        label,
+        minutes: Math.max(1, Math.round(sec / 60)),
+        pct: Math.round((sec / platformTotal) * 100)
+      }));
+    const genreTotal = classifiedPlays || 1;
+    const genreBreakdown = Array.from(genrePlays.entries())
+      .sort((a, b) => b[1] - a[1])
+      .slice(0, 5)
+      .map(([genre, plays]) => {
+        const v = RECAP_GENRE_VOCAB.find(x => x.genre === genre);
+        return { genre, label: v ? v.label : genre, plays, pct: Math.round((plays / genreTotal) * 100) };
+      });
+    const topGenre = genreBreakdown.length ? genreBreakdown[0] : null;
+
     return {
       period,
       periodLabel,
@@ -1208,7 +1406,22 @@ window.rememberWaveShown = window.rememberWaveShown || function(fresh) {};
       timeOfDay,
       topPreset: { name: topPresetName, count: topPresetCount, pct: topPresetPct },
       topArtists,
-      topTracks
+      topTracks,
+      totalPlays: entries.length,
+      uniqueTracks: trackMap.size,
+      uniqueArtists: artistMap.size,
+      listeningDays: dayMap.size,
+      bestDay,
+      monthlyMinutes,
+      biggestMonth,
+      peakHour,
+      daypart,
+      discoveries: { count: discoveryCount },
+      topTrackSinceLabel,
+      platformSplit,
+      genreBreakdown,
+      topGenre,
+      genreCoverage: { classified: classifiedPlays, total: entries.length }
     };
   }
   window.computeRecapStats = computeRecapStats;
