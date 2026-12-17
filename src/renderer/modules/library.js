@@ -2923,43 +2923,61 @@ window.HomeCache = HomeCache;
 
   // Covers rendered into hidden panels (a closed drawer, an inactive tab)
   // still decode into renderer memory as soon as src is assigned. Park the
-  // URL on the element and only hand it to the browser once the img
-  // intersects the viewport; visible covers get their src on the next frame.
+  // URL until the cover's container is actually in view. The container is the
+  // observed target because an empty cover img is display:none (zero area) and
+  // an observer can never see a zero-area target - that deadlocked sidebar
+  // covers that are visible. A container that is visible but has no box at
+  // all gets its source immediately as a safety net.
   var lazyCoverObserver = null;
-  var lazyCoverImgs = null;
+  var lazyCoverTargets = null;
+  function hasHiddenAncestor(node, includeSelf) {
+    let n = includeSelf ? node : (node && node.parentElement);
+    for (; n && n.nodeType === 1; n = n.parentElement) {
+      const cs = getComputedStyle(n);
+      if (cs.display === 'none' || cs.visibility === 'hidden') return true;
+    }
+    return false;
+  }
   function setCoverSrcWhenVisible(img, src) {
     if (!img || !src) return;
     if (typeof IntersectionObserver !== 'function') {
       img.src = src;
       return;
     }
+    const host = img.parentElement || img;
+    if (host.getClientRects().length === 0 && !hasHiddenAncestor(host, true)) {
+      img.src = src;
+      return;
+    }
     img.dataset.coverPendingSrc = src;
     if (!lazyCoverObserver) {
-      lazyCoverImgs = new Set();
+      lazyCoverTargets = new Map();
       lazyCoverObserver = new IntersectionObserver((entries) => {
         for (const entry of entries) {
           if (!entry.isIntersecting) continue;
-          const el = entry.target;
-          lazyCoverObserver.unobserve(el);
-          lazyCoverImgs.delete(el);
-          const pending = el.dataset && el.dataset.coverPendingSrc;
-          if (pending) {
-            delete el.dataset.coverPendingSrc;
-            el.src = pending;
+          const target = entry.target;
+          const pending = lazyCoverTargets.get(target);
+          lazyCoverObserver.unobserve(target);
+          lazyCoverTargets.delete(target);
+          if (!pending) continue;
+          const coverImg = pending.img;
+          if (coverImg.dataset && coverImg.dataset.coverPendingSrc) {
+            delete coverImg.dataset.coverPendingSrc;
+            coverImg.src = pending.src;
           }
         }
       }, { rootMargin: '200px' });
     }
-    // Re-renders replace nodes; drop detached targets so the observer does
+    // Re-renders replace nodes; drop detached containers so the observer does
     // not keep them alive.
-    for (const old of lazyCoverImgs) {
-      if (old.isConnected === false) {
-        lazyCoverObserver.unobserve(old);
-        lazyCoverImgs.delete(old);
+    for (const target of lazyCoverTargets.keys()) {
+      if (target.isConnected === false) {
+        lazyCoverObserver.unobserve(target);
+        lazyCoverTargets.delete(target);
       }
     }
-    lazyCoverImgs.add(img);
-    lazyCoverObserver.observe(img);
+    lazyCoverTargets.set(host, { img, src });
+    lazyCoverObserver.observe(host);
   }
 
   function renderPlaylistCover(container, playlist, size = 64) {

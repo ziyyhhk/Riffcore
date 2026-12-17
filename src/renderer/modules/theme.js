@@ -1623,23 +1623,25 @@ window.currentWaveFocusedIndex = currentWaveFocusedIndex;
   // app is idle (settings open, unfocused, audio paused, TV karaoke) and
   // export the sync so fork ui.js can call it from the settings modal.
   // Upstream only pauses on document.hidden / perf mode.
-  // While idle the media source is detached as well: a paused video keeps its
-  // buffered data and decoded frames (GPU texture) alive, which is several MB
-  // for nothing when the window is unfocused. The URL is remembered in a
-  // dataset attribute and reattached when the app becomes active again.
+  // The media source is detached only while the window is hidden or unfocused:
+  // a paused video keeps its buffered data and decoded frames (GPU texture)
+  // alive, but releasing it while the window is visible made the banner vanish
+  // when audio paused. The URL is remembered in a dataset attribute and
+  // reattached when the app is looked at again.
   function syncBgVideoPlayback() {
     const v = document.querySelector('#custom-bg video');
     if (!v) return;
     const audio = el.nativeAudio || document.getElementById('native-audio');
     const audioPlaying = !!audio && !audio.paused && !audio.ended;
-    const idle = document.hidden ||
+    const shouldPause = document.hidden ||
       document.body.classList.contains('perf') ||
       document.body.classList.contains('settings-open') ||
       state.isTvKaraokeOpen ||
       document.body.classList.contains('tv-open') ||
       !document.hasFocus() ||
       !audioPlaying;
-    if (idle) {
+    const canRelease = document.hidden || !document.hasFocus();
+    if (canRelease) {
       v.pause();
       if (v.getAttribute('src') && !v.dataset.bgIdleUnloaded) {
         v.dataset.bgIdleSrc = v.getAttribute('src');
@@ -1647,16 +1649,16 @@ window.currentWaveFocusedIndex = currentWaveFocusedIndex;
         v.removeAttribute('src');
         v.load();
       }
-    } else {
-      if (v.dataset.bgIdleUnloaded === '1') {
-        const savedSrc = v.dataset.bgIdleSrc || '';
-        delete v.dataset.bgIdleUnloaded;
-        delete v.dataset.bgIdleSrc;
-        if (savedSrc) v.setAttribute('src', savedSrc);
-        v.load();
-      }
-      v.play().catch(() => {});
+      return;
     }
+    if (v.dataset.bgIdleUnloaded === '1') {
+      const savedSrc = v.dataset.bgIdleSrc || '';
+      delete v.dataset.bgIdleUnloaded;
+      delete v.dataset.bgIdleSrc;
+      if (savedSrc) v.setAttribute('src', savedSrc);
+      v.load();
+    }
+    if (shouldPause) v.pause(); else v.play().catch(() => {});
   }
   window.syncBgVideoPlayback = syncBgVideoPlayback;
   document.addEventListener('visibilitychange', syncBgVideoPlayback);
