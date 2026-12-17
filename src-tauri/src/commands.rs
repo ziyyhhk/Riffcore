@@ -165,10 +165,12 @@ pub fn set_window_buttons_visible(_visible: bool) -> bool {
 
 #[cfg(not(any(target_os = "android", target_os = "ios")))]
 #[tauri::command]
-pub async fn toggle_mini_window(app: AppHandle, state: State<'_, Shared>) -> bool {
+pub async fn toggle_mini_window(app: AppHandle) -> bool {
     let Some(window) = app.get_webview_window("main") else {
         return false;
     };
+    // Async commands must be 'static: resolve the state from the owned handle.
+    let state = app.state::<Shared>();
     // Never hold the `mini` lock across window API calls: on Windows those
     // dispatch window events synchronously, and the Resized handler locks the
     // same mutex (persist_window_state), which deadlocked the whole app.
