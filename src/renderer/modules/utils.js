@@ -2395,7 +2395,10 @@ function getLyricsEase() {
 window.getLyricsEase = getLyricsEase;
 
 function isLyricsFullscreenOnly() {
-  return localStorage.getItem('riff_lyrics_fullscreen_only') !== '0';
+  // Riff Rust: the right panel is credits-only (artist, roles, audio source)
+  // like real Riff; lyrics live in the fullscreen view. Forced on so a stale
+  // "show lyrics in panel" toggle cannot bring inline lyrics back.
+  return true;
 }
 window.isLyricsFullscreenOnly = isLyricsFullscreenOnly;
 

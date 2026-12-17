@@ -990,7 +990,8 @@ if (!window._riffExactFetch && typeof window.fetch === 'function') {
   }
 
   function isLyricsFullscreenOnly() {
-    return localStorage.getItem('riff_lyrics_fullscreen_only') !== '0';
+    // Riff Rust: right panel shows credits, not lyrics (matches real Riff).
+    return true;
   }
   window.isLyricsFullscreenOnly = isLyricsFullscreenOnly;
   document.body.classList.toggle('lyrics-fullscreen-only', isLyricsFullscreenOnly());
