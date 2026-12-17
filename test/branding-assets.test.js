@@ -7,11 +7,10 @@ const root = path.join(__dirname, '..');
 const readText = (rel) => fs.readFileSync(path.join(root, rel), 'utf8');
 const readBytes = (rel) => fs.readFileSync(path.join(root, rel));
 
-test('riff.svg is the upstream v0.8.2 vector mark', () => {
-  // Visual-parity decision (docs/ui-parity-notes.md): riff.svg is used as a
-  // real <img>/mask vector in upstream spots (recap banner logo, orbit/hero
-  // brand marks), so the upstream vector wins over the fork's earlier
-  // PNG-embedded raster embed; this test now asserts upstream behavior.
+test('riff.svg is the Riffcore C emblem vector mark', () => {
+  // Branding decision: the backgroundless Riff mark is now the Riffcore C
+  // emblem (traced from Lavender Wavy C Emblem.png), so riff.svg no longer
+  // carries the upstream wavy-R geometry or its 578x555 viewBox.
   const svg = readText(path.join('assets', 'riff.svg'));
 
   assert.match(svg.trimStart(), /^<svg[\s>]/, 'riff.svg must start with an <svg> tag');
@@ -19,7 +18,7 @@ test('riff.svg is the upstream v0.8.2 vector mark', () => {
     !svg.includes('data:image/png;base64,'),
     'riff.svg must be a real vector, not a PNG-embedded raster'
   );
-  assert.match(svg, /viewBox="0 0 578 555"/, 'riff.svg must use the upstream v0.8.2 viewBox');
+  assert.match(svg, /viewBox="0 0 256 256"/, 'riff.svg must use the Riffcore emblem viewBox');
   assert.ok(!/<image\b/.test(svg), 'riff.svg must not draw an embedded raster <image>');
 
   const refs = [...svg.matchAll(/(?:href|src)\s*=\s*["']([^"']+)["']/gi)].map((m) => m[1]);
@@ -27,18 +26,18 @@ test('riff.svg is the upstream v0.8.2 vector mark', () => {
   assert.deepEqual(external, [], 'riff.svg must not reference external assets');
 });
 
-test('all primary Riff marks use the background-free R mark', () => {
+test('all primary Riff marks use the background-free C mark', () => {
   const mark = readBytes(path.join('assets', 'riff-mark.png'));
 
   for (const rel of ['assets/icon.png', 'assets/riff-emblem.png']) {
-    assert.ok(readBytes(rel).equals(mark), `${rel} must be byte-for-byte the transparent R mark`);
+    assert.ok(readBytes(rel).equals(mark), `${rel} must be byte-for-byte the transparent C mark`);
   }
 
   const homeIcon = readText(path.join('assets', '01-default.svg'));
   assert.match(homeIcon.trimStart(), /^<svg[\s>]/, '01-default.svg must be the upstream vector preset');
   assert.ok(!homeIcon.includes('data:image/png;base64,'), '01-default.svg must not embed a PNG raster');
   assert.ok(!/<image\b/.test(homeIcon), '01-default.svg must not draw an embedded raster <image>');
-  assert.notEqual(homeIcon, readText(path.join('assets', 'riff.svg')), 'the upstream home preset and Riff mark are distinct vectors');
+  assert.notEqual(homeIcon, readText(path.join('assets', 'riff.svg')), 'the upstream home preset and Riffcore mark are distinct vectors');
 });
 
 test('library rail button uses the transparent R mark', () => {
