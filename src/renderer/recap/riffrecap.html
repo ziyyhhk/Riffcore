@@ -183,7 +183,7 @@ function mkRow(r,src,t,s,rat,hideArt){
   const fl=document.createElement('div');fl.className='rf ht-bar';fl.dataset.w=Math.max(15,Math.round(rat*100))+'%';row.appendChild(fl);
   const nm=document.createElement('div');nm.className='rn';nm.textContent='0'+r;row.appendChild(nm);
   if(!hideArt){
-    if(src){const i=document.createElement('img');i.className='ra';i.src=src;i.alt='';row.appendChild(i)}else{const d=document.createElement('div');d.className='ra';d.textContent=(t||'?').slice(0,1).toUpperCase();row.appendChild(d)}
+    if(src){const i=document.createElement('img');i.className='ra';i.src=src;i.alt='';i.addEventListener('error',()=>{i.remove()});row.appendChild(i)}else{const d=document.createElement('div');d.className='ra';d.textContent=(t||'?').slice(0,1).toUpperCase();row.appendChild(d)}
   }
   const m=document.createElement('div');m.className='rmt';
   const tt=document.createElement('div');tt.className='rt';tt.textContent=t||'';
@@ -230,7 +230,7 @@ function render(d){
   document.getElementById('sgen').textContent=tg?tg.label:'-';
   const lgr=document.getElementById('lgr');lgr.textContent='';const gmx=Math.max(1,tg?tg.pct:1);(d.genreBreakdown||[]).forEach((g,i)=>lgr.appendChild(mkRow(i+1,null,g.label,g.plays+' plays · '+g.pct+'%',g.pct/gmx,true)));
   const lpf=document.getElementById('lpf');lpf.textContent='';(d.platformSplit||[]).forEach((p,i)=>lpf.appendChild(mkRow(i+1,null,p.label,p.minutes+' min · '+p.pct+'%',p.pct/100,true)));
-  const lpl=document.getElementById('lpl');lpl.textContent='';const pmx=Math.max(1,...((d.playlistBreakdown||[]).map(p=>p.plays)));(d.playlistBreakdown||[]).forEach((p,i)=>lpl.appendChild(mkRow(i+1,null,p.name,p.plays+' plays · '+p.pct+'%',p.plays/pmx,true)));
+  const lpl=document.getElementById('lpl');lpl.textContent='';const pmx=Math.max(1,...((d.playlistBreakdown||[]).map(p=>p.plays)));(d.playlistBreakdown||[]).forEach((p,i)=>lpl.appendChild(mkRow(i+1,p.cover||null,p.name,p.plays+' plays · '+p.pct+'%',p.plays/pmx,false)));
   document.getElementById('ft1').textContent=d.firstTrack?d.firstTrack.title:'-';
   document.getElementById('fa1').textContent=d.firstTrack?(d.firstTrack.artist||''):'';
   document.getElementById('fd1').textContent=d.firstTrack?(d.firstTrack.label||''):'';

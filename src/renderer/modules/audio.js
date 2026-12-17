@@ -1146,6 +1146,7 @@ window.rememberWaveShown = window.rememberWaveShown || function(fresh) {};
     const platformSec = new Map();
     const genrePlays = new Map();
     const playlistPlays = new Map();
+    const playlistCovers = new Map();
     const trackIds = new Set();
     let classifiedPlays = 0;
 
@@ -1156,14 +1157,23 @@ window.rememberWaveShown = window.rememberWaveShown || function(fresh) {};
           for (const pl of state.playlists) {
             if (!pl || !Array.isArray(pl.tracks)) continue;
             const plName = String(pl.name || 'Playlist').trim() || 'Playlist';
+            const plCover = String(pl.cover || pl.thumbnail || pl.image || '');
+            if (plCover && !playlistCovers.has(plName)) playlistCovers.set(plName, plCover);
+            const info = { name: plName, cover: plCover };
             for (const tr of pl.tracks) {
+              if (!tr) continue;
               const k = (typeof getTrackStatId === 'function' ? getTrackStatId(tr) : '') || tr.id || '';
-              if (!k) continue;
-              if (!playlistByTrackKey.has(String(k))) playlistByTrackKey.set(String(k), plName);
-              // Log entries use canonical "platform:id" keys; playlist rows may
-              // store the bare id, so register both forms.
-              const bare = String(k).replace(/^[a-z]+:/i, '');
-              if (bare && !playlistByTrackKey.has(bare)) playlistByTrackKey.set(bare, plName);
+              if (k) {
+                if (!playlistByTrackKey.has(String(k))) playlistByTrackKey.set(String(k), info);
+                // Log entries use canonical "platform:id" keys; playlist rows may
+                // store the bare id, so register both forms.
+                const bare = String(k).replace(/^[a-z]+:/i, '');
+                if (bare && !playlistByTrackKey.has(bare)) playlistByTrackKey.set(bare, info);
+              }
+              // Last-resort match: same artist + title, case-insensitive.
+              const a = String(tr.artist || '').trim().toLowerCase();
+              const t = String(tr.title || '').trim().toLowerCase();
+              if (a && t && !playlistByTrackKey.has(a + '::' + t)) playlistByTrackKey.set(a + '::' + t, info);
             }
           }
         }
@@ -1244,10 +1254,15 @@ window.rememberWaveShown = window.rememberWaveShown || function(fresh) {};
           classifiedPlays += 1;
         }
         const plKey = String(tKey);
-        const plName = playlistByTrackKey.get(plKey)
+        const plNorm = `${String(item.artist || '').trim().toLowerCase()}::${String(item.title || '').trim().toLowerCase()}`;
+        const plInfo = playlistByTrackKey.get(plKey)
           || playlistByTrackKey.get(plKey.replace(/^[a-z]+:/i, ''))
-          || playlistByTrackKey.get(String(item.id || item.trackId || ''));
-        if (plName) playlistPlays.set(plName, (playlistPlays.get(plName) || 0) + 1);
+          || playlistByTrackKey.get(String(item.id || item.trackId || ''))
+          || (plNorm !== '::' ? playlistByTrackKey.get(plNorm) : null);
+        if (plInfo) {
+          playlistPlays.set(plInfo.name, (playlistPlays.get(plInfo.name) || 0) + 1);
+          if (plInfo.cover && !playlistCovers.has(plInfo.name)) playlistCovers.set(plInfo.name, plInfo.cover);
+        }
       }
     } else {
       const statsMap = getTrackStatsMap();
@@ -1442,7 +1457,7 @@ window.rememberWaveShown = window.rememberWaveShown || function(fresh) {};
     const playlistBreakdown = Array.from(playlistPlays.entries())
       .sort((a, b) => b[1] - a[1])
       .slice(0, 5)
-      .map(([name, plays]) => ({ name, plays, pct: Math.round((plays / (playlistMatched || 1)) * 100) }));
+      .map(([name, plays]) => ({ name, cover: playlistCovers.get(name) || '', plays, pct: Math.round((plays / (playlistMatched || 1)) * 100) }));
 
     return {
       period,
