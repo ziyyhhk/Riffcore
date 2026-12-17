@@ -961,6 +961,13 @@ window.rememberWaveShown = window.rememberWaveShown || function(fresh) {};
   window.getRecapLogEntries = getRecapLogEntries;
   window.finalizeRecapSession = finalizeRecapSession;
 
+  // External writers (recap backfill, import/sync) rewrite riff_recap_log in
+  // storage without touching the in-memory cache, which would leave the streak
+  // and recap reading stale data. Drop the cache whenever the log is rewritten.
+  window.addEventListener('riff-recap-logged', function () {
+    _recapLogMem = null;
+  });
+
   var RECAP_BUILT_IN_PRESET_NAMES = {
     p_default: 'Normal',
     p_slowed: 'Slowed + Reverb',
@@ -3214,7 +3221,7 @@ window.rememberWaveShown = window.rememberWaveShown || function(fresh) {};
   async function ensureAutoplayBuffer(force = false) {
     if (state._trackRadioLoading) return 0;
     if (!autoplayEnabled() || !state.currentTrack || state.myWaveActive) return 0;
-    if (!force && state.isRepeat) return 0;
+    if (!force && (state.isRepeat || state.isRepeatAll)) return 0;
     if (!Array.isArray(state.queue)) state.queue = [];
     if (!force && state.queue.length === 0) return 0;
     if (!isQueueAtEnd()) {
@@ -3271,7 +3278,7 @@ window.rememberWaveShown = window.rememberWaveShown || function(fresh) {};
     if (state._trackRadioLoading) return;
     if (!autoplayEnabled() || state.myWaveActive) return;
     if (state.smartShuffle) return;
-    if (!force && state.isRepeat) return;
+    if (!force && (state.isRepeat || state.isRepeatAll)) return;
     if (!state.currentTrack || !Array.isArray(state.queue)) return;
     if (!force && state.queue.length === 0) return;
     if (!isQueueAtEnd()) return;
@@ -4102,6 +4109,16 @@ window.rememberWaveShown = window.rememberWaveShown || function(fresh) {};
         });
 
         if (pool.length === 0) {
+          if (state.isRepeatAll && !state.isRadioQueue && !state.myWaveActive) {
+            state._shufflePlayedIndices.clear();
+            state._shufflePlayedIds.clear();
+            pool = eligible.filter(index => {
+              if (state._shufflePlayedIndices.has(index)) return false;
+              const cid = getShuffleTrackId(state.queue[index], index);
+              if (cid && state._shufflePlayedIds.has(cid)) return false;
+              return true;
+            });
+          }
           if (state.isRadioQueue) {
             await ensureInfiniteWaveQueue(true);
             const refreshedEligible = state.queue.map((_, index) => index)
@@ -4168,6 +4185,18 @@ window.rememberWaveShown = window.rememberWaveShown || function(fresh) {};
       }
 
       if (nextIdx >= state.queue.length) {
+        if (state.isRepeatAll && !state.isRadioQueue && !state.myWaveActive) {
+          let wrapIdx = 0;
+          while (wrapIdx < state.queue.length && (!state.queue[wrapIdx] || isTrackBlocked(state.queue[wrapIdx]) || isArtistBlocked(state.queue[wrapIdx].artist) || (typeof isTrackFailedOrUnavailable === 'function' && isTrackFailedOrUnavailable(state.queue[wrapIdx])))) {
+            wrapIdx++;
+          }
+          if (wrapIdx < state.queue.length) {
+            state.queueIndex = wrapIdx;
+            recordPlayedIndex(wrapIdx);
+            playTrack(state.queue[wrapIdx], state.queue, wrapIdx, state.currentTrackContext);
+            return;
+          }
+        }
         if (state.isRadioQueue) {
           await ensureInfiniteWaveQueue(true);
           while (nextIdx < state.queue.length && (!state.queue[nextIdx] || isTrackBlocked(state.queue[nextIdx]) || isArtistBlocked(state.queue[nextIdx].artist))) {
@@ -4512,14 +4541,17 @@ window.rememberWaveShown = window.rememberWaveShown || function(fresh) {};
         pauseSmooth();
         return;
       }
-      if (state.isRepeat) {
+      const repeatMode = state.repeatMode || (state.isRepeat ? 'one' : 'off');
+      if (repeatMode === 'one') {
         resetTrackStatsSession(state.currentTrack);
         el.nativeAudio.currentTime = 0;
         playSmooth();
       } else {
         const expectedDur = getReliableTrackDuration();
+        const audioDur = (el.nativeAudio && Number.isFinite(el.nativeAudio.duration) && el.nativeAudio.duration > 1) ? el.nativeAudio.duration : 0;
+        const endRef = audioDur || expectedDur;
         const pos = el.nativeAudio.currentTime || 0;
-        if (state.currentTrack && state.currentTrack.platform !== 'local' && expectedDur > 25 && pos < expectedDur - 12 && (state._streamRecoverCount || 0) < 2) {
+        if (state.currentTrack && state.currentTrack.platform !== 'local' && endRef > 25 && pos < endRef - 12 && (state._streamRecoverCount || 0) < 2) {
           state._streamRecoverCount = (state._streamRecoverCount || 0) + 1;
           delete state.currentTrack._preloadedStreamUrl;
           recoverCurrentStream(pos);
@@ -5110,7 +5142,9 @@ window.rememberWaveShown = window.rememberWaveShown || function(fresh) {};
   window.removeTrackFromQueue = removeTrackFromQueue;
 
   function buildQueueRepeatStateHtml() {
-    const lbl = typeof t === 'function' ? t('Repeat enabled') : 'Repeat enabled';
+    const mode = state.repeatMode || (state.isRepeat ? 'one' : 'off');
+    const rawLbl = mode === 'one' ? 'Repeat one' : 'Repeat all';
+    const lbl = typeof t === 'function' ? t(rawLbl) : rawLbl;
     const safeLbl = typeof escapeHtml === 'function' ? escapeHtml(lbl) : String(lbl).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
     return `<div class="queue-repeat-state"><svg xmlns="http://www.w3.org/2000/svg" width="30" height="30" viewBox="0 0 24 24" fill="currentColor" class="solar solar-repeat-bold" aria-hidden="true"><path d="M8.46967 2.46967C8.76256 2.17678 9.23744 2.17678 9.53033 2.46967L11.5303 4.46967C11.7448 4.68417 11.809 5.00676 11.6929 5.28701C11.5768 5.56727 11.3033 5.75 11 5.75H9C5.54822 5.75 2.75 8.54822 2.75 12C2.75 15.4517 5.54846 18.25 9.00028 18.25H9.5C9.91421 18.25 10.25 18.5858 10.25 19C10.25 19.4142 9.91421 19.75 9.5 19.75H9.00028C4.72011 19.75 1.25 16.2802 1.25 12C1.25 7.71979 4.71979 4.25 9 4.25H9.18934L8.46967 3.53033C8.17678 3.23744 8.17678 2.76256 8.46967 2.46967ZM13.75 5C13.75 4.58579 14.0858 4.25 14.5 4.25H15C19.2802 4.25 22.75 7.71979 22.75 12C22.75 16.2802 19.2802 19.75 15 19.75H14.8107L15.5303 20.4697C15.8232 20.7626 15.8232 21.2374 15.5303 21.5303C15.2374 21.8232 14.7626 21.8232 14.4697 21.5303L12.4697 19.5303C12.2552 19.3158 12.191 18.9932 12.3071 18.713C12.4232 18.4327 12.6967 18.25 13 18.25H15C18.4518 18.25 21.25 15.4518 21.25 12C21.25 8.54822 18.4518 5.75 15 5.75H14.5C14.0858 5.75 13.75 5.41421 13.75 5Z" fill-rule="evenodd" clip-rule="evenodd" fill="currentColor"/></svg><span>${safeLbl}</span></div>`;
   }
@@ -5119,7 +5153,7 @@ window.rememberWaveShown = window.rememberWaveShown || function(fresh) {};
   function renderQueueView() {
     updateQueueBadge();
     if (!el.queueTracksList) return;
-    if (state.isRepeat) {
+    if (state.isRepeat || state.isRepeatAll) {
       el.queueTracksList.style.paddingTop = '0px';
       el.queueTracksList.style.paddingBottom = '0px';
       el.queueTracksList.innerHTML = buildQueueRepeatStateHtml();
@@ -6301,7 +6335,7 @@ window.rememberWaveShown = window.rememberWaveShown || function(fresh) {};
         recent.forEach((tr, i) => body.appendChild(makeRow(tr, () => playTrack(tr, recent, recent.indexOf(tr)), false, i)));
         return;
       }
-      if (state.isRepeat) {
+      if (state.isRepeat || state.isRepeatAll) {
         if (current) {
           body.appendChild(heading('Now playing'));
           body.appendChild(makeRow(current, null, true, 0));
@@ -6359,7 +6393,8 @@ window.rememberWaveShown = window.rememberWaveShown || function(fresh) {};
         (state.history || []).length,
         state._autoplayBuffering ? 1 : 0,
         autoplayEnabled() ? 1 : 0,
-        state.isRepeat ? 1 : 0
+        state.isRepeat ? 1 : 0,
+        state.isRepeatAll ? 1 : 0
       ].join('|');
     };
 

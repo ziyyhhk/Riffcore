@@ -31885,6 +31885,24 @@ html.show-scrollbars body.show-scrollbars :is(.my-wave-tracks-row, .artist-album
 
 
 /* Riff Rust additions */
+/* Repeat-one badge: the active dot becomes a small "1" so repeat-all and
+   repeat-one are distinguishable at a glance. */
+#btn-repeat.repeat-one::after {
+  content: "1";
+  width: auto;
+  height: auto;
+  top: auto;
+  right: 2px;
+  bottom: 4px;
+  left: auto;
+  transform: none;
+  border-radius: 0;
+  background: transparent;
+  font-size: 9px;
+  font-weight: 800;
+  line-height: 1;
+  color: var(--md-sys-color-on-surface, #ffffff);
+}
 /* Material Symbols fonts are bundled locally: no CDN, no raw-ligature overflow.
    (Upstream loads these from Google Fonts; the fork ships the same glyphs in
    assets/fonts so icons never depend on the network. See index.html head.) */
