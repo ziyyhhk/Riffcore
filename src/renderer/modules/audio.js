@@ -2094,18 +2094,19 @@ window.rememberWaveShown = window.rememberWaveShown || function(fresh) {};
     state._skipRecordedFor = null;
 
     // Smooth transition on a manual track change (next / previous / picking a
-    // song): overlap a short crossfade with the outgoing track using the same
-    // tail mechanism as the natural end-of-track crossfade. Capped at 2 s so
-    // the second media buffer lives only for the overlap and RAM stays flat.
+    // song): overlap a crossfade with the outgoing track using the same tail
+    // mechanism as the natural end-of-track crossfade. The tail reuses the
+    // already buffered stream, so the overlap does not add RAM; it is capped at
+    // 6 s to keep the second media element short-lived. When the tail cannot
+    // start (e.g. blob sources), the incoming track still fades in briefly
+    // instead of cutting in.
     if (!state._isNaturalEnding && !crossfadeFadeInPending && state.currentTrack && track &&
         !isSameTrack(state.currentTrack, track) && el.nativeAudio && !el.nativeAudio.paused) {
       const cfSetting = parseInt(localStorage.getItem('riff_crossfade') || '0', 10);
       if (cfSetting > 0) {
-        const fadeSec = Math.min(cfSetting, 2);
-        if (startCrossfadeTailFromCurrent(fadeSec)) {
-          crossfadeFadeInPending = true;
-          crossfadeFadeInSec = fadeSec;
-        }
+        const fadeSec = Math.min(cfSetting, 6);
+        crossfadeFadeInPending = true;
+        crossfadeFadeInSec = startCrossfadeTailFromCurrent(fadeSec) ? fadeSec : Math.min(fadeSec, 0.35);
       }
     }
 

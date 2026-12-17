@@ -17,9 +17,10 @@ test('manual track changes get a short crossfade using the natural-end tail', ()
   assert.ok(src.includes('!state._isNaturalEnding'), 'natural endings must keep their full crossfade');
   assert.ok(src.includes('!crossfadeFadeInPending'), 'only one tail may run at a time');
   assert.ok(src.includes("parseInt(localStorage.getItem('riff_crossfade') || '0', 10)"), 'transition follows the Crossfade setting');
-  assert.ok(src.includes('Math.min(cfSetting, 2)'), 'manual crossfade must be capped to keep the extra buffer short');
+  assert.ok(src.includes('Math.min(cfSetting, 6)'), 'manual crossfade is capped to keep the extra buffer short');
+  assert.ok(src.includes('crossfadeFadeInSec = startCrossfadeTailFromCurrent(fadeSec) ? fadeSec : Math.min(fadeSec, 0.35)'), 'a failed tail still fades the incoming track in');
   assert.ok(src.includes('startCrossfadeTailFromCurrent(fadeSec)'), 'manual transition reuses the tail clone');
-  assert.ok(src.includes('crossfadeFadeInSec = fadeSec'), 'fade-in duration must be recorded for the next track');
+  assert.ok(src.includes('crossfadeFadeInSec = startCrossfadeTailFromCurrent(fadeSec)'), 'fade-in duration must be recorded for the next track');
 });
 
 test('the crossfade tail is only started when it can actually play and is freed afterwards', () => {
