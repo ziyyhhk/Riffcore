@@ -1145,10 +1145,29 @@ window.rememberWaveShown = window.rememberWaveShown || function(fresh) {};
     const monthSec = new Array(12).fill(0);
     const platformSec = new Map();
     const genrePlays = new Map();
+    const playlistPlays = new Map();
     const trackIds = new Set();
     let classifiedPlays = 0;
 
     if (entries.length > 0) {
+      const playlistByTrackKey = new Map();
+      try {
+        if (typeof state !== 'undefined' && state && Array.isArray(state.playlists)) {
+          for (const pl of state.playlists) {
+            if (!pl || !Array.isArray(pl.tracks)) continue;
+            const plName = String(pl.name || 'Playlist').trim() || 'Playlist';
+            for (const tr of pl.tracks) {
+              const k = (typeof getTrackStatId === 'function' ? getTrackStatId(tr) : '') || tr.id || '';
+              if (!k) continue;
+              if (!playlistByTrackKey.has(String(k))) playlistByTrackKey.set(String(k), plName);
+              // Log entries use canonical "platform:id" keys; playlist rows may
+              // store the bare id, so register both forms.
+              const bare = String(k).replace(/^[a-z]+:/i, '');
+              if (bare && !playlistByTrackKey.has(bare)) playlistByTrackKey.set(bare, plName);
+            }
+          }
+        }
+      } catch (_) {}
       const trackRefByKey = new Map();
       try {
         const refLists = [];
@@ -1224,6 +1243,11 @@ window.rememberWaveShown = window.rememberWaveShown || function(fresh) {};
           genrePlays.set(genreHit.genre, (genrePlays.get(genreHit.genre) || 0) + 1);
           classifiedPlays += 1;
         }
+        const plKey = String(tKey);
+        const plName = playlistByTrackKey.get(plKey)
+          || playlistByTrackKey.get(plKey.replace(/^[a-z]+:/i, ''))
+          || playlistByTrackKey.get(String(item.id || item.trackId || ''));
+        if (plName) playlistPlays.set(plName, (playlistPlays.get(plName) || 0) + 1);
       }
     } else {
       const statsMap = getTrackStatsMap();
@@ -1398,12 +1422,27 @@ window.rememberWaveShown = window.rememberWaveShown || function(fresh) {};
     const genreTotal = classifiedPlays || 1;
     const genreBreakdown = Array.from(genrePlays.entries())
       .sort((a, b) => b[1] - a[1])
-      .slice(0, 5)
+      .slice(0, 8)
       .map(([genre, plays]) => {
         const v = RECAP_GENRE_VOCAB.find(x => x.genre === genre);
         return { genre, label: v ? v.label : genre, plays, pct: Math.round((plays / genreTotal) * 100) };
       });
     const topGenre = genreBreakdown.length ? genreBreakdown[0] : null;
+    let firstTrack = null;
+    let lastTrack = null;
+    for (const item of entries) {
+      const ts = Number(item.ts) || 0;
+      if (!ts) continue;
+      if (!firstTrack || ts < firstTrack.ts) firstTrack = { ts, title: item.title || '', artist: item.artist || '' };
+      if (!lastTrack || ts > lastTrack.ts) lastTrack = { ts, title: item.title || '', artist: item.artist || '' };
+    }
+    if (firstTrack) firstTrack.label = recapShortDateLabel(new Date(firstTrack.ts));
+    if (lastTrack) lastTrack.label = recapShortDateLabel(new Date(lastTrack.ts));
+    const playlistMatched = Array.from(playlistPlays.values()).reduce((a, b) => a + b, 0);
+    const playlistBreakdown = Array.from(playlistPlays.entries())
+      .sort((a, b) => b[1] - a[1])
+      .slice(0, 5)
+      .map(([name, plays]) => ({ name, plays, pct: Math.round((plays / (playlistMatched || 1)) * 100) }));
 
     return {
       period,
@@ -1428,7 +1467,11 @@ window.rememberWaveShown = window.rememberWaveShown || function(fresh) {};
       platformSplit,
       genreBreakdown,
       topGenre,
-      genreCoverage: { classified: classifiedPlays, total: entries.length }
+      genreCoverage: { classified: classifiedPlays, total: entries.length },
+      firstTrack,
+      lastTrack,
+      playlistBreakdown,
+      playlistCoverage: { matched: playlistMatched, total: entries.length }
     };
   }
   window.computeRecapStats = computeRecapStats;

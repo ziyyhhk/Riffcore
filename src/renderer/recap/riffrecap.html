@@ -68,6 +68,13 @@ html,body{width:100%;height:100dvh;overflow:hidden;background:#050505;color:#fff
 .ngk{font-size:13px;font-weight:500;color:rgba(255,255,255,.52);margin-top:4px}
 .rc12{grid-template-columns:repeat(12,1fr);gap:6px;height:165px}
 .rc12 .rl{font-size:9px}
+.ls.compact{gap:8px;margin-top:12px}
+.ls.compact .ri{padding:2px 0}
+.flg{display:flex;flex-direction:column;gap:34px;margin-top:26px}
+.flk{font-size:13px;font-weight:500;color:rgba(255,255,255,.5);margin-bottom:6px}
+.flt{font-family:Unbounded,sans-serif;font-size:clamp(22px,6.4vw,34px);font-weight:800;letter-spacing:-.03em;line-height:1.05}
+.fla{font-size:15px;color:rgba(255,255,255,.6);margin-top:4px}
+.fld{font-size:12px;color:rgba(255,255,255,.35);margin-top:2px}
 .acts{display:flex;gap:12px;margin-top:30px;pointer-events:auto}
 .btn{flex:1;height:48px;border:none;font-family:Unbounded,sans-serif;font-size:13px;font-weight:700;cursor:pointer}
 .btn.p{background:#fff;color:#050505}
@@ -103,6 +110,8 @@ html,body{width:100%;height:100dvh;overflow:hidden;background:#050505;color:#fff
     <section class="sl" data-dur="6000"><span class="rm"><div class="lb re d1">Top tracks</div></span><div class="ls re d2" id="ltr"></div></section>
     <section class="sl" data-dur="7000"><span class="rm"><div class="lb re d1">#1 Artist</div></span><div class="re d2" id="taa"></div><span class="rm"><div class="h2 re d3" id="tan">-</div></span><span class="rm"><div class="sub re d4" id="tap">0 plays</div></span></section>
     <section class="sl" data-dur="6000"><span class="rm"><div class="lb re d1">Top artists</div></span><div class="ls re d2" id="lar"></div></section>
+    <section class="sl" data-dur="6500" data-opt="firstlast"><span class="rm"><div class="lb re d1">First and last</div></span><div class="flg"><div class="flrow re d2"><div class="flk">Started with</div><div class="flt" id="ft1">-</div><div class="fla" id="fa1">-</div><div class="fld" id="fd1">-</div></div><div class="flrow re d3"><div class="flk">Ended with</div><div class="flt" id="ft2">-</div><div class="fla" id="fa2">-</div><div class="fld" id="fd2">-</div></div></div></section>
+    <section class="sl" data-dur="6500" data-opt="playlist"><span class="rm"><div class="lb re d1">Playlist leaderboard</div></span><div class="ls re d2" id="lpl"></div></section>
     <section class="sl" data-dur="6000" data-opt="platform"><span class="rm"><div class="lb re d1">Where you listened</div></span><div class="ls re d2" id="lpf"></div></section>
     <section class="sl" data-dur="0"><span class="rm"><div class="lb re d1" id="sper">Riffcore Recap</div></span><div class="sg re d2"><div class="sb w"><div class="slb">Top artist</div><div class="svl" id="sart">-</div></div><div class="sb"><div class="slb">Minutes</div><div class="svl" id="smin2">0</div></div><div class="sb"><div class="slb">Hours</div><div class="svl" id="shr2">0</div></div><div class="sb w"><div class="slb">Top track</div><div class="svl" id="strk">-</div></div><div class="sb w"><div class="slb">Top preset</div><div class="svl" id="sprs" style="color:#f472b6">-</div></div><div class="sb w"><div class="slb">Top genre</div><div class="svl" id="sgen" style="color:#a855f7">-</div></div><div class="sb"><div class="slb">Discoveries</div><div class="svl" id="sdisc">0</div></div><div class="sb"><div class="slb">Plays</div><div class="svl" id="splay">0</div></div></div><div class="acts re d3"><button class="btn s" id="brep">Replay</button><button class="btn p" id="bdon">Done</button></div></section>
   </div>
@@ -169,11 +178,13 @@ function tk(w){const dt=w-lt;lt=w;const d=durs[idx];if(!pau&&d>0){el+=dt;trs[idx
 requestAnimationFrame(tk);
 const cls=()=>parent.postMessage({type:'riff-recap-close'},'*');
 function mkArt(id,src,ch){const w=document.getElementById(id);w.textContent='';if(src){const i=document.createElement('img');i.className='sa';i.src=src;i.alt='';w.appendChild(i)}else{const d=document.createElement('div');d.className='sa';d.textContent=(ch||'?').slice(0,1).toUpperCase();w.appendChild(d)}}
-function mkRow(r,src,t,s,rat){
+function mkRow(r,src,t,s,rat,hideArt){
   const row=document.createElement('div');row.className=r===1?'ri t1':'ri';
   const fl=document.createElement('div');fl.className='rf ht-bar';fl.dataset.w=Math.max(15,Math.round(rat*100))+'%';row.appendChild(fl);
   const nm=document.createElement('div');nm.className='rn';nm.textContent='0'+r;row.appendChild(nm);
-  if(src){const i=document.createElement('img');i.className='ra';i.src=src;i.alt='';row.appendChild(i)}else{const d=document.createElement('div');d.className='ra';d.textContent=(t||'?').slice(0,1).toUpperCase();row.appendChild(d)}
+  if(!hideArt){
+    if(src){const i=document.createElement('img');i.className='ra';i.src=src;i.alt='';row.appendChild(i)}else{const d=document.createElement('div');d.className='ra';d.textContent=(t||'?').slice(0,1).toUpperCase();row.appendChild(d)}
+  }
   const m=document.createElement('div');m.className='rmt';
   const tt=document.createElement('div');tt.className='rt';tt.textContent=t||'';
   const ss=document.createElement('div');ss.className='rs';ss.textContent=s||'';
@@ -217,8 +228,15 @@ function render(d){
   document.getElementById('tgl').textContent=tg?tg.label:'-';
   document.getElementById('tgp').textContent=tg?(tg.pct+'% of tagged plays'+(d.genreCoverage?(' · '+d.genreCoverage.classified+'/'+d.genreCoverage.total+' tagged'):'')):'-';
   document.getElementById('sgen').textContent=tg?tg.label:'-';
-  const lgr=document.getElementById('lgr');lgr.textContent='';const gmx=Math.max(1,tg?tg.pct:1);(d.genreBreakdown||[]).forEach((g,i)=>lgr.appendChild(mkRow(i+1,null,g.label,g.plays+' plays · '+g.pct+'%',g.pct/gmx)));
-  const lpf=document.getElementById('lpf');lpf.textContent='';(d.platformSplit||[]).forEach((p,i)=>lpf.appendChild(mkRow(i+1,null,p.label,p.minutes+' min · '+p.pct+'%',p.pct/100)));
+  const lgr=document.getElementById('lgr');lgr.textContent='';const gmx=Math.max(1,tg?tg.pct:1);(d.genreBreakdown||[]).forEach((g,i)=>lgr.appendChild(mkRow(i+1,null,g.label,g.plays+' plays · '+g.pct+'%',g.pct/gmx,true)));
+  const lpf=document.getElementById('lpf');lpf.textContent='';(d.platformSplit||[]).forEach((p,i)=>lpf.appendChild(mkRow(i+1,null,p.label,p.minutes+' min · '+p.pct+'%',p.pct/100,true)));
+  const lpl=document.getElementById('lpl');lpl.textContent='';const pmx=Math.max(1,...((d.playlistBreakdown||[]).map(p=>p.plays)));(d.playlistBreakdown||[]).forEach((p,i)=>lpl.appendChild(mkRow(i+1,null,p.name,p.plays+' plays · '+p.pct+'%',p.plays/pmx,true)));
+  document.getElementById('ft1').textContent=d.firstTrack?d.firstTrack.title:'-';
+  document.getElementById('fa1').textContent=d.firstTrack?(d.firstTrack.artist||''):'';
+  document.getElementById('fd1').textContent=d.firstTrack?(d.firstTrack.label||''):'';
+  document.getElementById('ft2').textContent=d.lastTrack?d.lastTrack.title:'-';
+  document.getElementById('fa2').textContent=d.lastTrack?(d.lastTrack.artist||''):'';
+  document.getElementById('fd2').textContent=d.lastTrack?(d.lastTrack.label||''):'';
   document.getElementById('tts').textContent=d.topTrackSinceLabel?('On repeat since '+d.topTrackSinceLabel):'';
   document.getElementById('sdisc').textContent=String((d.discoveries&&d.discoveries.count)||0);
   document.getElementById('splay').textContent=String(d.totalPlays||0);
@@ -227,6 +245,8 @@ function render(d){
   hide('rhythm',mm.filter(v=>v>0).length>1);
   hide('genre',Boolean(tg));
   hide('platform',Array.isArray(d.platformSplit)&&d.platformSplit.length>0);
+  hide('firstlast',Boolean(d.firstTrack||d.lastTrack));
+  hide('playlist',Array.isArray(d.playlistBreakdown)&&d.playlistBreakdown.length>0);
   rebuildSlides();
 }
 document.getElementById('npm').addEventListener('click',e=>{
