@@ -537,6 +537,9 @@ pub fn run() {
             // while 0.1.17/0.1.18 shipped always-LOW at ~99-115 MB. LOW keeps
             // caches trimmed; scripts keep running so audio is unaffected.
             set_webview_memory_level(&window);
+            // Start non-topmost: the mini player is the only mode that floats,
+            // and a crashed/hung mini session must not leave the app on top.
+            let _ = window.set_always_on_top(false);
 
             // If the page never finishes loading, do not leave an invisible app running.
             #[cfg(not(any(target_os = "android", target_os = "ios")))]

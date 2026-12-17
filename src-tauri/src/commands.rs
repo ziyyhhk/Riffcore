@@ -165,7 +165,7 @@ pub fn set_window_buttons_visible(_visible: bool) -> bool {
 
 #[cfg(not(any(target_os = "android", target_os = "ios")))]
 #[tauri::command]
-pub fn toggle_mini_window(app: AppHandle, state: State<'_, Shared>) -> bool {
+pub async fn toggle_mini_window(app: AppHandle, state: State<'_, Shared>) -> bool {
     let Some(window) = app.get_webview_window("main") else {
         return false;
     };
@@ -198,9 +198,15 @@ pub fn toggle_mini_window(app: AppHandle, state: State<'_, Shared>) -> bool {
         }
     };
     if entering {
-        let _ = window.unmaximize();
-        let _ = window.set_min_size(Some(tauri::Size::Logical(LogicalSize::new(280.0, 115.0))));
-        let _ = window.set_size(LogicalSize::new(380.0, 160.0));
+        // Unmaximize first and give the window manager a moment: resizing a
+        // just-restored window in the same tick is often ignored on Windows.
+        if window.is_maximized().unwrap_or(false) {
+            let _ = window.unmaximize();
+            tokio::time::sleep(std::time::Duration::from_millis(140)).await;
+        }
+        let _ = window.set_min_size(Some(tauri::Size::Logical(LogicalSize::new(280.0, 56.0))));
+        // Slim capsule: the pill fills the window, so keep the height tight.
+        let _ = window.set_size(LogicalSize::new(380.0, 64.0));
         let _ = window.set_always_on_top(true);
         true
     } else {
@@ -213,18 +219,20 @@ pub fn toggle_mini_window(app: AppHandle, state: State<'_, Shared>) -> bool {
             .lock()
             .ok()
             .and_then(|guard| guard.as_ref().map(|m| (m.width, m.height, m.x, m.y, m.maximized)));
-        let _ = window.set_always_on_top(false);
         if let Some((width, height, x, y, maximized)) = saved {
             let _ = window.set_size(LogicalSize::new(width, height));
             let _ = window.set_position(PhysicalPosition::new(x, y));
             if maximized {
                 let _ = window.maximize();
+                tokio::time::sleep(std::time::Duration::from_millis(140)).await;
             }
         }
         let _ = window.set_min_size(Some(tauri::Size::Logical(LogicalSize::new(800.0, 540.0))));
         if let Ok(mut guard) = state.mini.lock() {
             let _ = guard.take();
         }
+        // Clear always-on-top last so nothing re-applies it during restore.
+        let _ = window.set_always_on_top(false);
         if let Ok(mut height) = state.mini_lyrics_height.lock() {
             *height = None;
         }
@@ -281,14 +289,14 @@ pub fn set_mini_lyrics(enabled: bool, app: AppHandle, state: State<'_, Shared>) 
             }
         }
     } else {
-        let _ = window.set_min_size(Some(tauri::Size::Logical(LogicalSize::new(320.0, 140.0))));
+        let _ = window.set_min_size(Some(tauri::Size::Logical(LogicalSize::new(320.0, 56.0))));
         let restore = state
             .mini_lyrics_height
             .lock()
             .ok()
             .and_then(|mut height| height.take())
-            .unwrap_or(160.0);
-        let _ = window.set_size(LogicalSize::new(width, restore.max(140.0)));
+            .unwrap_or(64.0);
+        let _ = window.set_size(LogicalSize::new(width, restore.max(56.0)));
     }
     true
 }
