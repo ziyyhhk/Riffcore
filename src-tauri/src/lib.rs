@@ -491,7 +491,13 @@ pub fn run() {
         ])
         .setup(move |app| {
             let start_url = if first_run { "welcome.html" } else { "index.html" };
+            #[cfg(any(target_os = "android", target_os = "ios"))]
             let bg = if first_run { tauri::window::Color(141, 94, 242, 255) } else { tauri::window::Color(0, 0, 0, 255) };
+            // Desktop windows are created transparent so the mini player's
+            // rounded capsule has real transparency around it; the page paints
+            // its own opaque background for the normal window.
+            #[cfg(not(any(target_os = "android", target_os = "ios")))]
+            let bg = tauri::window::Color(0, 0, 0, 0);
             #[cfg(any(target_os = "android", target_os = "ios"))]
             let mobile = true;
             #[cfg(not(any(target_os = "android", target_os = "ios")))]
@@ -519,6 +525,7 @@ pub fn run() {
                 .position(win_x, win_y)
                 .min_inner_size(800.0, 540.0)
                 .decorations(false)
+                .transparent(true)
                 .resizable(true)
                 .visible(false)
                 .maximized(win_maximized)
