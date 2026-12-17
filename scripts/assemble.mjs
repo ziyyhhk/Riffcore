@@ -47,7 +47,7 @@ for (const f of files) {
     .replaceAll('../../vendor/', 'vendor/')
     .replaceAll('../../src/renderer/defaults.json', 'defaults.json');
   if (f.endsWith(path.join('web', 'index.html'))) {
-    text = text.replace(/<title>[^<]*<\/title>/, '<title>Riff Rust</title>');
+    text = text.replace(/<title>[^<]*<\/title>/, '<title>Riffcore</title>');
   }
   if (text !== original) fs.writeFileSync(f, text);
 }

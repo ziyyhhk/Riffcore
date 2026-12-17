@@ -16832,6 +16832,48 @@ function bindCoverHoldZoom(wrapEl) {
   }
   window.closeRiffRecapStory = closeRiffRecapStory;
 
+  // Labels the recap story renders. Translated once per language through the
+  // same pipeline as the rest of the UI (/api/i18n-batch) and handed to the
+  // story in the payload, since the story runs in an iframe with its own DOM.
+  var RECAP_I18N_KEYS = [
+    'Time listened', 'minutes', 'Hours', 'Days', 'Your year in numbers', 'Your month in numbers',
+    'Plays', 'Tracks', 'Artists', 'new discoveries', 'Biggest day', 'Your rhythm',
+    'was your biggest month', 'Still warming up', 'Most active time', 'Morning', 'Day', 'Evening', 'Night',
+    'Peak hour', 'after dark', 'Early Bird', 'Daytime Cruiser', 'Golden Hour Listener', 'Night Owl',
+    'Top preset', 'Of total', 'Favourite genre', '% of tagged plays', 'tagged', '#1 Track', 'plays',
+    'On repeat since', 'Top tracks', '#1 Artist', 'Top artists', 'First and last', 'Started with', 'Ended with',
+    'Playlist leaderboard', 'Where you listened', 'min', 'Top artist', 'Minutes', 'Top track', 'Top genre',
+    'Discoveries', 'Replay', 'Done', '2026 Yearly Recap', 'Monthly Recap', 'in one day',
+    'Depressed / Sad', 'Breakcore', 'Lo-Fi', 'Jazz', 'Ambient & Sleep', 'Indie / Slowcore',
+    'Phonk', 'Nightcore', 'Rock', 'Pop', 'Electronic', 'Hip-Hop / Rap', 'Metal',
+    'Instrumental / Piano', 'Vaporwave'
+  ];
+  var recapStringsCache = null;
+  var recapStringsLang = '';
+  async function getRecapStrings() {
+    const lang = (typeof localStorage !== 'undefined' && localStorage.getItem('riff_ui_lang')) || 'en';
+    if (recapStringsCache && recapStringsLang === lang) return recapStringsCache;
+    const map = {};
+    RECAP_I18N_KEYS.forEach(k => { map[k] = (typeof t === 'function') ? (t(k) || k) : k; });
+    if (lang && lang !== 'en') {
+      try {
+        const res = await fetch(`http://127.0.0.1:${state.serverPort}/api/i18n-batch`, {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ target: lang, texts: RECAP_I18N_KEYS }),
+          signal: AbortSignal.timeout(15000)
+        });
+        const data = await res.json();
+        if (data && data.success && Array.isArray(data.translations)) {
+          RECAP_I18N_KEYS.forEach((k, i) => { if (data.translations[i]) map[k] = data.translations[i]; });
+        }
+      } catch (_) {}
+    }
+    recapStringsCache = map;
+    recapStringsLang = lang;
+    return map;
+  }
+
   async function openRiffRecapStory(period = 'monthly') {
     const existing = document.getElementById('riff-recap-story-overlay');
     if (existing) existing.remove();
@@ -16840,6 +16882,7 @@ function bindCoverHoldZoom(wrapEl) {
     const stats = typeof window.computeRecapStats === 'function'
       ? window.computeRecapStats(period)
       : { periodLabel: period === 'yearly' ? '2026 Yearly Recap' : 'Monthly Recap', minutes: 0, hours: 0, timeOfDay: [25, 25, 25, 25], topPreset: { name: 'Normal', count: 1, pct: 100 }, topArtists: [], topTracks: [] };
+    if (stats) stats.strings = await getRecapStrings();
 
     const overlay = document.createElement('div');
     overlay.id = 'riff-recap-story-overlay';
@@ -16918,6 +16961,7 @@ function bindCoverHoldZoom(wrapEl) {
     if (data.type === 'riff-recap-ready') {
       const iframe = document.getElementById('riff-recap-iframe');
       const stats = typeof window.computeRecapStats === 'function' ? window.computeRecapStats(recapActivePeriod) : null;
+      if (stats && recapStringsCache) stats.strings = recapStringsCache;
       if (iframe && iframe.contentWindow && stats) {
         iframe.contentWindow.postMessage({ type: 'riff-recap-data', payload: stats }, '*');
       }
@@ -16967,7 +17011,11 @@ function bindCoverHoldZoom(wrapEl) {
           audio.addEventListener('canplay', onReady);
         };
 
-        if (!state.currentTrack || !isSameTrack(state.currentTrack, target)) {
+        // A restored current track (last playback state) can be "the same"
+        // track while the audio element has no source loaded yet; playSmooth()
+        // alone would do nothing, so reload the track in that case.
+        const needsReload = !audio || !audio.getAttribute('src') || audio.error || audio.readyState === 0;
+        if (!state.currentTrack || !isSameTrack(state.currentTrack, target) || needsReload) {
           if (wantsMidSeek) bindRecapMidSeek();
           window.playTrack(target, [target], 0, 'recap');
         } else {

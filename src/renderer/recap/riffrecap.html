@@ -100,7 +100,7 @@ html,body{width:100%;height:100dvh;overflow:hidden;background:#050505;color:#fff
   <div class="st">
     <section class="sl a" data-dur="4500"><span class="rm"><div class="lb re d1" id="per">Riffcore Recap</div></span><span class="rm"><div class="h1 re d2">Riffcore</div></span><span class="rm"><div class="h1 re d3" style="color:#a855f7">Recap</div></span></section>
     <section class="sl" data-dur="6000"><span class="rm"><div class="lb re d1">Time listened</div></span><span class="rm"><div class="gn re d2" id="smin">0</div></span><span class="rm"><div class="h2 re d3" style="color:#38bdf8">minutes</div></span><div class="sr re d4"><div><div class="sv" id="shr">0h</div><div class="sk">Hours</div></div><div><div class="sv" id="sdy">0d</div><div class="sk">Days</div></div></div></section>
-    <section class="sl" data-dur="6500"><span class="rm"><div class="lb re d1">Your year in numbers</div></span><div class="ng re d2"><div><div class="ngv" id="ntp" data-cnt="0">0</div><div class="ngk">Plays</div></div><div><div class="ngv" id="ntt" data-cnt="0">0</div><div class="ngk">Tracks</div></div><div><div class="ngv" id="nta" data-cnt="0">0</div><div class="ngk">Artists</div></div><div><div class="ngv" id="ntd" data-cnt="0">0</div><div class="ngk">Days</div></div></div><span class="rm"><div class="sub re d3" id="ndisc" style="color:#f472b6">0 new discoveries</div></span></section>
+    <section class="sl" data-dur="6500"><span class="rm"><div class="lb re d1" id="numlbl">Your year in numbers</div></span><div class="ng re d2"><div><div class="ngv" id="ntp" data-cnt="0">0</div><div class="ngk">Plays</div></div><div><div class="ngv" id="ntt" data-cnt="0">0</div><div class="ngk">Tracks</div></div><div><div class="ngv" id="nta" data-cnt="0">0</div><div class="ngk">Artists</div></div><div><div class="ngv" id="ntd" data-cnt="0">0</div><div class="ngk">Days</div></div></div><span class="rm"><div class="sub re d3" id="ndisc" style="color:#f472b6">0 new discoveries</div></span></section>
     <section class="sl" data-dur="6000" data-opt="bestday"><span class="rm"><div class="lb re d1">Biggest day</div></span><span class="rm"><div class="h1 re d2" id="bdl">-</div></span><span class="rm"><div class="sub re d3" id="bds">-</div></span></section>
     <section class="sl" data-dur="6500" data-opt="rhythm"><span class="rm"><div class="lb re d1">Your rhythm</div></span><span class="rm"><div class="h2 re d2" id="rtm">-</div></span><div class="rc rc12 re d3" id="rmc"></div></section>
     <section class="sl" data-dur="6000"><span class="rm"><div class="lb re d1">Most active time</div></span><span class="rm"><div class="h2 re d2" id="rtit">-</div></span><div class="rc re d3" id="rch"></div><span class="rm"><div class="sub re d4" id="rpk" style="margin-top:14px;font-size:15px">-</div></span></section>
@@ -141,6 +141,22 @@ requestAnimationFrame(draw);
 let sls=[],trs=[],durs=[];
 const pb=document.getElementById('pb');
 let idx=0,cMin=0,cR=[0,0,0,0],el=0,lt=performance.now(),pau=false,muted=false,cTracks=[],lastPlayedKey='';
+let STR={};
+const S=(k,fb)=>(STR&&STR[k])||fb||k;
+const STATIC_KEYS=new Set(['Time listened','minutes','Hours','Days','Biggest day','Your rhythm','Most active time','Top preset','Plays','Of total','Favourite genre','#1 Track','Top tracks','#1 Artist','Top artists','First and last','Started with','Ended with','Playlist leaderboard','Where you listened','Top artist','Minutes','Top track','Top preset','Top genre','Discoveries','Replay','Done','Morning','Day','Evening','Night','Your year in numbers','Your month in numbers','new discoveries']);
+function markStatic(){
+  document.querySelectorAll('.sh *').forEach(n=>{
+    if(n.children.length)return;
+    const txt=(n.textContent||'').trim();
+    if(!STATIC_KEYS.has(txt))return;
+    if(!n.dataset.en)n.dataset.en=txt;
+    n.dataset.rk=txt;
+  });
+}
+function localizeStatic(){
+  document.querySelectorAll('[data-rk]').forEach(n=>{ n.textContent = S(n.dataset.rk, n.dataset.en); });
+}
+markStatic();
 function rebuildSlides(){
   sls=[...document.querySelectorAll('.sl')].filter(s=>!s.classList.contains('sl-hidden'));
   idx=Math.min(idx,Math.max(0,sls.length-1));
@@ -191,53 +207,54 @@ function mkRow(r,src,t,s,rat,hideArt){
   m.appendChild(tt);m.appendChild(ss);row.appendChild(m);return row;
 }
 function render(d){
-  cMin=Math.round(d.minutes||0);const hr=Number(d.hours!=null?d.hours:cMin/60).toFixed(1),dy=(cMin/1440).toFixed(1),per=d.periodLabel||'Monthly Recap';
+  STR=(d&&d.strings)||{};
+  cMin=Math.round(d.minutes||0);const hr=Number(d.hours!=null?d.hours:cMin/60).toFixed(1),dy=(cMin/1440).toFixed(1),perRaw=d.periodLabel||'Monthly Recap',per=S(perRaw,perRaw);
   document.getElementById('per').textContent=per;document.getElementById('sper').textContent=per;
   document.getElementById('smin').textContent=cMin.toLocaleString();document.getElementById('shr').textContent=hr+'h';document.getElementById('sdy').textContent=dy+'d';
   document.getElementById('smin2').textContent=cMin.toLocaleString();document.getElementById('shr2').textContent=hr+'h';
   cR=Array.isArray(d.timeOfDay)&&d.timeOfDay.length===4?d.timeOfDay:[0,0,0,0];
   const pi=cR.indexOf(Math.max(...cR)),lbs=['Morning','Day','Evening','Night'];
-  document.getElementById('rtit').textContent=lbs[pi];
+  document.getElementById('rtit').textContent=S(lbs[pi],lbs[pi]);
   const rc=document.getElementById('rch');rc.textContent='';
-  lbs.forEach((l,i)=>{const c=document.createElement('div');c.className=i===pi?'rcol pk':'rcol';const bw=document.createElement('div');bw.className='rbw';const b=document.createElement('div');b.className='rb ht-bar';b.dataset.v=String(cR[i]||0);bw.appendChild(b);const lb=document.createElement('div');lb.textContent=l;lb.className='rl';c.appendChild(bw);c.appendChild(lb);rc.appendChild(c)});
+  lbs.forEach((l,i)=>{const c=document.createElement('div');c.className=i===pi?'rcol pk':'rcol';const bw=document.createElement('div');bw.className='rbw';const b=document.createElement('div');b.className='rb ht-bar';b.dataset.v=String(cR[i]||0);bw.appendChild(b);const lb=document.createElement('div');lb.textContent=S(l,l);lb.className='rl';c.appendChild(bw);c.appendChild(lb);rc.appendChild(c)});
   const pr=d.topPreset||{name:'Normal',count:0,pct:0};
   document.getElementById('spr').textContent=pr.name||'Normal';document.getElementById('sprc').textContent=String(pr.count||0);document.getElementById('sprp').textContent=(pr.pct||0)+'%';document.getElementById('sprs').textContent=pr.name||'Normal';
   cTracks=(d.topTracks||[]).slice(0,5);
   const t0=cTracks[0]||{title:'-',artist:'-',plays:0,cover:''};
-  document.getElementById('ttt').textContent=t0.title;document.getElementById('ttar').textContent=t0.artist;document.getElementById('ttp').textContent=(t0.plays||0)+' plays';document.getElementById('strk').textContent=t0.title;mkArt('tta',t0.cover,t0.title);
-  const ltr=document.getElementById('ltr');ltr.textContent='';const mt=Math.max(1,t0.plays||1);cTracks.forEach((x,i)=>ltr.appendChild(mkRow(i+1,x.cover,x.title,(x.artist||'')+' • '+(x.plays||0)+' plays',(x.plays||0)/mt)));
+  document.getElementById('ttt').textContent=t0.title;document.getElementById('ttar').textContent=t0.artist;document.getElementById('ttp').textContent=(t0.plays||0)+' '+S('plays','plays');document.getElementById('strk').textContent=t0.title;mkArt('tta',t0.cover,t0.title);
+  const ltr=document.getElementById('ltr');ltr.textContent='';const mt=Math.max(1,t0.plays||1);cTracks.forEach((x,i)=>ltr.appendChild(mkRow(i+1,x.cover,x.title,(x.artist||'')+' • '+(x.plays||0)+' '+S('plays','plays'),(x.plays||0)/mt)));
   const aa=(d.topArtists||[]).slice(0,5),a0=aa[0]||{name:'-',plays:0,cover:''};
-  document.getElementById('tan').textContent=a0.name;document.getElementById('tap').textContent=(a0.plays||0)+' plays';document.getElementById('sart').textContent=a0.name;mkArt('taa',a0.cover,a0.name);
-  const lar=document.getElementById('lar');lar.textContent='';const ma=Math.max(1,a0.plays||1);aa.forEach((x,i)=>lar.appendChild(mkRow(i+1,x.cover,x.name,(x.plays||0)+' plays',(x.plays||0)/ma)));
+  document.getElementById('tan').textContent=a0.name;document.getElementById('tap').textContent=(a0.plays||0)+' '+S('plays','plays');document.getElementById('sart').textContent=a0.name;mkArt('taa',a0.cover,a0.name);
+  const lar=document.getElementById('lar');lar.textContent='';const ma=Math.max(1,a0.plays||1);aa.forEach((x,i)=>lar.appendChild(mkRow(i+1,x.cover,x.name,(x.plays||0)+' '+S('plays','plays'),(x.plays||0)/ma)));
 
   // Tier-1 extras (defensive: old payloads may not carry them).
   const setCnt=(id,v)=>{const n=document.getElementById(id);if(n)n.dataset.cnt=String(Number(v)||0)};
   setCnt('ntp',d.totalPlays);setCnt('ntt',d.uniqueTracks);setCnt('nta',d.uniqueArtists);setCnt('ntd',d.listeningDays);
   document.getElementById('smin').dataset.cnt=String(cMin);
-  document.getElementById('ndisc').textContent=((d.discoveries&&d.discoveries.count)||0)+' new discoveries';
+  document.getElementById('ndisc').textContent=((d.discoveries&&d.discoveries.count)||0)+' '+S('new discoveries','new discoveries');
   const bd=d.bestDay;
   document.getElementById('bdl').textContent=bd?bd.label:'-';
-  document.getElementById('bds').textContent=bd?(bd.plays+' plays · '+bd.minutes+' minutes in one day'):'No plays yet';
+  document.getElementById('bds').textContent=bd?(bd.plays+' '+S('plays','plays')+' • '+bd.minutes+' '+S('minutes','minutes')+' '+S('in one day','in one day')):'No plays yet';
   const mm=Array.isArray(d.monthlyMinutes)?d.monthlyMinutes:[];
   const rmc=document.getElementById('rmc');rmc.textContent='';
   const mShort=['J','F','M','A','M','J','J','A','S','O','N','D'];
   mm.forEach((v,i)=>{const c=document.createElement('div');c.className=(d.biggestMonth&&d.biggestMonth.index===i)?'rcol pk':'rcol';const bw=document.createElement('div');bw.className='rbw';const b=document.createElement('div');b.className='rb ht-bar';b.dataset.v=String(v||0);bw.appendChild(b);const lb=document.createElement('div');lb.textContent=mShort[i];lb.className='rl';c.appendChild(bw);c.appendChild(lb);rmc.appendChild(c)});
-  document.getElementById('rtm').textContent=d.biggestMonth?d.biggestMonth.label+' was your biggest month':'Still warming up';
-  document.getElementById('rpk').textContent=(d.peakHour?('Peak hour '+d.peakHour.label):'')+(d.daypart?(' · '+d.daypart.label+' · '+d.daypart.nightPct+'% after dark'):'');
+  document.getElementById('rtm').textContent=d.biggestMonth?d.biggestMonth.label+' '+S('was your biggest month','was your biggest month'):S('Still warming up','Still warming up');
+  document.getElementById('rpk').textContent=(d.peakHour?(S('Peak hour','Peak hour')+' '+d.peakHour.label):'')+(d.daypart?(' • '+S(d.daypart.label,d.daypart.label)+' • '+d.daypart.nightPct+'% '+S('after dark','after dark')):'');
   const tg=d.topGenre;
-  document.getElementById('tgl').textContent=tg?tg.label:'-';
-  document.getElementById('tgp').textContent=tg?(tg.pct+'% of tagged plays'+(d.genreCoverage?(' · '+d.genreCoverage.classified+'/'+d.genreCoverage.total+' tagged'):'')):'-';
-  document.getElementById('sgen').textContent=tg?tg.label:'-';
-  const lgr=document.getElementById('lgr');lgr.textContent='';const gmx=Math.max(1,tg?tg.pct:1);(d.genreBreakdown||[]).forEach((g,i)=>lgr.appendChild(mkRow(i+1,null,g.label,g.plays+' plays · '+g.pct+'%',g.pct/gmx,true)));
-  const lpf=document.getElementById('lpf');lpf.textContent='';(d.platformSplit||[]).forEach((p,i)=>lpf.appendChild(mkRow(i+1,null,p.label,p.minutes+' min · '+p.pct+'%',p.pct/100,true)));
-  const lpl=document.getElementById('lpl');lpl.textContent='';const pmx=Math.max(1,...((d.playlistBreakdown||[]).map(p=>p.plays)));(d.playlistBreakdown||[]).forEach((p,i)=>lpl.appendChild(mkRow(i+1,p.cover||null,p.name,p.plays+' plays · '+p.pct+'%',p.plays/pmx,false)));
+  document.getElementById('tgl').textContent=tg?S(tg.label,tg.label):'-';
+  document.getElementById('tgp').textContent=tg?(tg.pct+'% '+S('% of tagged plays','% of tagged plays')+(d.genreCoverage?(' • '+d.genreCoverage.classified+'/'+d.genreCoverage.total+' '+S('tagged','tagged')):'')):'-';
+  document.getElementById('sgen').textContent=tg?S(tg.label,tg.label):'-';
+  const lgr=document.getElementById('lgr');lgr.textContent='';const gmx=Math.max(1,tg?tg.pct:1);(d.genreBreakdown||[]).forEach((g,i)=>lgr.appendChild(mkRow(i+1,null,S(g.label,g.label),g.plays+' '+S('plays','plays')+' · '+g.pct+'%',g.pct/gmx,true)));
+  const lpf=document.getElementById('lpf');lpf.textContent='';(d.platformSplit||[]).forEach((p,i)=>lpf.appendChild(mkRow(i+1,null,p.label,p.minutes+' '+S('min','min')+' · '+p.pct+'%',p.pct/100,true)));
+  const lpl=document.getElementById('lpl');lpl.textContent='';const pmx=Math.max(1,...((d.playlistBreakdown||[]).map(p=>p.plays)));(d.playlistBreakdown||[]).forEach((p,i)=>lpl.appendChild(mkRow(i+1,p.cover||null,p.name,p.plays+' '+S('plays','plays')+' · '+p.pct+'%',p.plays/pmx,false)));
   document.getElementById('ft1').textContent=d.firstTrack?d.firstTrack.title:'-';
   document.getElementById('fa1').textContent=d.firstTrack?(d.firstTrack.artist||''):'';
   document.getElementById('fd1').textContent=d.firstTrack?(d.firstTrack.label||''):'';
   document.getElementById('ft2').textContent=d.lastTrack?d.lastTrack.title:'-';
   document.getElementById('fa2').textContent=d.lastTrack?(d.lastTrack.artist||''):'';
   document.getElementById('fd2').textContent=d.lastTrack?(d.lastTrack.label||''):'';
-  document.getElementById('tts').textContent=d.topTrackSinceLabel?('On repeat since '+d.topTrackSinceLabel):'';
+  document.getElementById('tts').textContent=d.topTrackSinceLabel?(S('On repeat since','On repeat since')+' '+d.topTrackSinceLabel):'';
   document.getElementById('sdisc').textContent=String((d.discoveries&&d.discoveries.count)||0);
   document.getElementById('splay').textContent=String(d.totalPlays||0);
   const hide=(name,show)=>{const s=document.querySelector('.sl[data-opt="'+name+'"]');if(s)s.classList.toggle('sl-hidden',!show)};
@@ -247,6 +264,12 @@ function render(d){
   hide('platform',Array.isArray(d.platformSplit)&&d.platformSplit.length>0);
   hide('firstlast',Boolean(d.firstTrack||d.lastTrack));
   hide('playlist',Array.isArray(d.playlistBreakdown)&&d.playlistBreakdown.length>0);
+  localizeStatic();
+  const numLbl=document.getElementById('numlbl');
+  if(numLbl){
+    const k=/month/i.test(perRaw)?'Your month in numbers':'Your year in numbers';
+    numLbl.textContent=S(k,k);
+  }
   rebuildSlides();
 }
 document.getElementById('npm').addEventListener('click',e=>{
