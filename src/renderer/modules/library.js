@@ -6674,6 +6674,13 @@ window.HomeCache = HomeCache;
         return;
       }
 
+      // The plain download (no effects) is handled by Rust/yt-dlp: fetching the
+      // googlevideo URL in the page - even through the local proxy - is refused
+      // beyond the first range, which made this modal fail every time for
+      // YouTube tracks. Trim is passed through as a yt-dlp section.
+      const applyEffects = Boolean(document.getElementById('download-apply-effects')?.checked);
+      const trimIsDefault = startSec <= 0.001 && (endSec === null || Math.abs(endSec - trimDraft.end) < 0.5);
+
       if (el.btnConfirmDownload) {
         el.btnConfirmDownload.disabled = true;
         el.btnConfirmDownload.style.display = 'none';
@@ -6696,6 +6703,35 @@ window.HomeCache = HomeCache;
           Boolean(t.path) ||
           Boolean(t.filePath)
         );
+
+        if (!applyEffects && !isLocal) {
+          const qs = new URLSearchParams({
+            url: t.url || '',
+            id: t.id || '',
+            title: t.title || '',
+            artist: t.artist || '',
+            format: selectedFormat,
+            quality: selectedQuality,
+            thumbnail: getTrackThumbUrl(t) || t.thumbnail || t.cover || '',
+            customDir: state.downloadDir || localStorage.getItem('riff_download_dir') || '',
+          });
+          if (!trimIsDefault && endSec !== null && endSec > startSec) {
+            qs.set('start', String(startSec));
+            qs.set('end', String(endSec));
+          }
+          const resDl = await fetch(`http://127.0.0.1:${state.serverPort}/api/download?${qs.toString()}`, { signal: downloadAbort.signal });
+          const textDl = await resDl.text();
+          let dataDl;
+          try {
+            dataDl = JSON.parse(textDl);
+          } catch (e) {
+            throw new Error(textDl || 'Server error');
+          }
+          if (!dataDl.success) throw new Error(dataDl.error || 'Failed to download');
+          showToast(`Download complete: saved to ${dataDl.file || dataDl.directory || 'Downloads'}`, 'info');
+          if (el.downloadModal) closeModal(el.downloadModal);
+          return;
+        }
 
         const isCurrent = isSameTrack(t, state.currentTrack);
         if (isCurrent && el.nativeAudio && el.nativeAudio.src && !el.nativeAudio.src.startsWith('blob:')) {
@@ -6826,7 +6862,6 @@ window.HomeCache = HomeCache;
           bufferToProcess = trimAudioBuffer(decodeCtx, decodedBuffer, startSec, endSec);
         }
 
-        const applyEffects = Boolean(document.getElementById('download-apply-effects')?.checked);
         let finalBuffer = bufferToProcess;
         if (applyEffects) {
           const currentSettings = {

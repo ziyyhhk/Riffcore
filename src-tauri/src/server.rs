@@ -2148,6 +2148,10 @@ async fn download(State(state): State<Shared>, Query(q): Query<HashMap<String, S
     let format = qp(&q, "format");
     let format = if format.is_empty() { "mp3".to_string() } else { format };
     let custom_dir = qp(&q, "customDir");
+    // Optional trim range (seconds), used by the Download-track modal when the
+    // user narrowed the selection. yt-dlp cuts the section itself.
+    let start_sec = qp(&q, "start").trim().parse::<f64>().ok();
+    let end_sec = qp(&q, "end").trim().parse::<f64>().ok();
 
     let target = if !url.trim().is_empty() {
         url.clone()
@@ -2192,7 +2196,7 @@ async fn download(State(state): State<Shared>, Query(q): Query<HashMap<String, S
         _ => "mp3".to_string(),
     };
 
-    let args = vec![
+    let mut args = vec![
         "--no-warnings".to_string(),
         "--no-playlist".to_string(),
         "-x".to_string(),
@@ -2202,13 +2206,31 @@ async fn download(State(state): State<Shared>, Query(q): Query<HashMap<String, S
         audio_bitrate.to_string(),
         "--embed-thumbnail".to_string(),
         "--add-metadata".to_string(),
+    ];
+    if let (Some(start), Some(end)) = (start_sec, end_sec) {
+        if end > start + 0.1 && start >= 0.0 {
+            args.push("--download-sections".to_string());
+            args.push(format!("*{start}-{end}"));
+        }
+    }
+    args.extend([
         "-o".to_string(),
         out_template,
         target.clone(),
-    ];
+    ]);
 
-    // Blocking spawn on a blocking thread (frontend awaits the whole download)
-    let result = tokio::task::spawn_blocking(move || run_yt_dlp(&state, &args, 900)).await;
+    // Blocking spawn on a blocking thread (frontend awaits the whole download).
+    // YouTube edges intermittently answer 403 to the media request even when
+    // the URL is fine; a second attempt normally succeeds, so retry once.
+    let result = tokio::task::spawn_blocking(move || {
+        let first = run_yt_dlp(&state, &args, 900);
+        if first.is_err() {
+            util::log_line("WARN", "yt-dlp download failed; retrying once");
+            return run_yt_dlp(&state, &args, 900);
+        }
+        first
+    })
+    .await;
     match result {
         Ok(Ok(_)) => {
             // Find the produced file to report its path
