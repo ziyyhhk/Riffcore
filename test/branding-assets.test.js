@@ -47,14 +47,14 @@ test('library rail button uses the transparent R mark', () => {
   const button = html.slice(start, html.indexOf('</button>', start));
 
   assert.ok(button.includes('class="rail-riff-logo"'), 'the rail button must use the Riffcore mark');
-  assert.ok(button.includes('src="../../assets/riff-rail.svg"'), 'the rail mark must use the background-free C badge');
+  assert.ok(button.includes('src="../../assets/riff.svg"'), 'the rail mark must use the background-free C emblem');
   assert.ok(!button.includes('<svg'), 'the generic library glyph must be gone');
 
   const collapseStart = html.indexOf('id="btn-sb-collapse"');
   assert.ok(collapseStart >= 0, 'the library collapse button must exist');
   const collapse = html.slice(collapseStart, html.indexOf('</button>', collapseStart));
   assert.ok(collapse.includes('rail-riff-logo'), 'the collapse control must use the Riffcore mark');
-  assert.ok(collapse.includes('src="../../assets/riff-rail.svg"'), 'the collapse mark must be the background-free C badge');
+  assert.ok(collapse.includes('src="../../assets/riff.svg"'), 'the collapse mark must be the background-free C emblem');
   assert.ok(!collapse.includes('<svg'), 'the old collapse glyph must be gone');
 
   const css = readText(path.join('src', 'renderer', 'styles.css'));
