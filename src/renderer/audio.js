@@ -478,12 +478,16 @@
           audioElement.webkitPreservesPitch = false;
           audioElement.mozPreservesPitch = false;
           const pitchMultiplier = Math.pow(2, s.pitch / 12);
-          audioElement.playbackRate = s.speedPitch * pitchMultiplier;
+          const rate = s.speedPitch * pitchMultiplier;
+          audioElement.defaultPlaybackRate = rate;
+          audioElement.playbackRate = rate;
         } else {
           audioElement.preservesPitch = true;
           audioElement.webkitPreservesPitch = true;
           audioElement.mozPreservesPitch = true;
-          audioElement.playbackRate = s.speed;
+          const rate = s.speed;
+          audioElement.defaultPlaybackRate = rate;
+          audioElement.playbackRate = rate;
         }
       }
 

@@ -4580,7 +4580,17 @@ window.rememberWaveShown = window.rememberWaveShown || function(fresh) {};
       if (typeof updateTopMomentPin === 'function') updateTopMomentPin();
     });
 
+    const reapplyPlaybackRate = () => {
+      try {
+        const a = el.nativeAudio;
+        if (!a || !audioEngine) return;
+        audioEngine.applySettings(a);
+        if (Number.isFinite(a.playbackRate) && a.playbackRate > 0) a.defaultPlaybackRate = a.playbackRate;
+      } catch (_) {}
+    };
+    el.nativeAudio.addEventListener('playing', () => { reapplyPlaybackRate(); });
     el.nativeAudio.addEventListener('play', () => {
+      reapplyPlaybackRate();
       try { onLastFmTrackStart(state.currentTrack); } catch (_) {}
       try {
         const tr = getTrackTrim(state.currentTrack);
