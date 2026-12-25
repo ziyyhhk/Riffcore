@@ -4588,7 +4588,25 @@ window.rememberWaveShown = window.rememberWaveShown || function(fresh) {};
         if (Number.isFinite(a.playbackRate) && a.playbackRate > 0) a.defaultPlaybackRate = a.playbackRate;
       } catch (_) {}
     };
+    let _lastRateFix = 0;
+    const reapplyPlaybackRateIfDrifted = () => {
+      try {
+        const a = el.nativeAudio;
+        if (!a || !audioEngine) return;
+        const s = (typeof state !== 'undefined' && state && state.audioSettings) ? state.audioSettings : null;
+        if (!s) return;
+        const pitchMultiplier = (s.speedPitch !== 1.0 || s.pitch !== 0) ? Math.pow(2, (s.pitch || 0) / 12) : 1;
+        const expected = (s.speedPitch !== 1.0 || s.pitch !== 0) ? (s.speedPitch * pitchMultiplier) : (s.speed || 1);
+        if (Math.abs((a.playbackRate || 1) - expected) > 0.01) {
+          const now = Date.now();
+          if (now - _lastRateFix < 250) return;
+          _lastRateFix = now;
+          reapplyPlaybackRate();
+        }
+      } catch (_) {}
+    };
     el.nativeAudio.addEventListener('playing', () => { reapplyPlaybackRate(); });
+    el.nativeAudio.addEventListener('ratechange', reapplyPlaybackRateIfDrifted);
     el.nativeAudio.addEventListener('play', () => {
       reapplyPlaybackRate();
       try { onLastFmTrackStart(state.currentTrack); } catch (_) {}

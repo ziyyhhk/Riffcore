@@ -473,22 +473,28 @@
       const s = this.audioSettings;
 
       if (audioElement) {
-        if (s.speedPitch !== 1.0 || s.pitch !== 0) {
-          audioElement.preservesPitch = false;
-          audioElement.webkitPreservesPitch = false;
-          audioElement.mozPreservesPitch = false;
-          const pitchMultiplier = Math.pow(2, s.pitch / 12);
-          const rate = s.speedPitch * pitchMultiplier;
-          audioElement.defaultPlaybackRate = rate;
-          audioElement.playbackRate = rate;
-        } else {
-          audioElement.preservesPitch = true;
-          audioElement.webkitPreservesPitch = true;
-          audioElement.mozPreservesPitch = true;
-          const rate = s.speed;
-          audioElement.defaultPlaybackRate = rate;
-          audioElement.playbackRate = rate;
-        }
+        const applyRate = () => {
+          if (s.speedPitch !== 1.0 || s.pitch !== 0) {
+            const pitchMultiplier = Math.pow(2, s.pitch / 12);
+            const rate = s.speedPitch * pitchMultiplier;
+            audioElement.defaultPlaybackRate = rate;
+            audioElement.playbackRate = rate;
+            // WebKitGTK may ignore preservesPitch=false unless set after rate change.
+            audioElement.preservesPitch = false;
+            if ('webkitPreservesPitch' in audioElement) audioElement.webkitPreservesPitch = false;
+            if ('mozPreservesPitch' in audioElement) audioElement.mozPreservesPitch = false;
+          } else {
+            const rate = s.speed;
+            audioElement.preservesPitch = true;
+            if ('webkitPreservesPitch' in audioElement) audioElement.webkitPreservesPitch = true;
+            if ('mozPreservesPitch' in audioElement) audioElement.mozPreservesPitch = true;
+            audioElement.defaultPlaybackRate = rate;
+            audioElement.playbackRate = rate;
+          }
+        };
+        applyRate();
+        // One more tick for WebKitGTK, which can reset rate/pitch preservation during source changes.
+        setTimeout(applyRate, 0);
       }
 
       if (s.eq) this.setEq(s.eq);
