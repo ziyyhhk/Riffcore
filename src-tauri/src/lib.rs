@@ -502,9 +502,28 @@ pub fn run() {
                 .initialization_script(&boot)
                 .build()?;
 
-            #[cfg(not(any(target_os = "android", target_os = "ios")))]
+            #[cfg(target_os = "windows")]
             let window = tauri::WebviewWindowBuilder::new(app, "main", tauri::WebviewUrl::App(start_url.into()))
                 .additional_browser_args("--renderer-process-limit=1 --disable-gpu-rasterization --disable-features=msWebOOUI,msPdfOOUI,msSmartScreenProtection --disable-background-networking --disable-component-update --disable-domain-reliability --no-pings --js-flags=--expose-gc")
+                .title("Riff Rust")
+                .inner_size(win_w, win_h)
+                .position(win_x, win_y)
+                .min_inner_size(800.0, 540.0)
+                .decorations(false)
+                .resizable(true)
+                .visible(false)
+                .maximized(win_maximized)
+                .background_color(bg)
+                .initialization_script(&boot)
+                .on_page_load(|window, payload| {
+                    if payload.event() == PageLoadEvent::Finished {
+                        let _ = window.show();
+                    }
+                })
+                .build()?;
+
+            #[cfg(not(any(target_os = "windows", target_os = "android", target_os = "ios")))]
+            let window = tauri::WebviewWindowBuilder::new(app, "main", tauri::WebviewUrl::App(start_url.into()))
                 .title("Riff Rust")
                 .inner_size(win_w, win_h)
                 .position(win_x, win_y)
