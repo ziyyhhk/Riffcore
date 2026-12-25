@@ -82,11 +82,15 @@ jobs:
           sudo apt-get update
           sudo apt-get install -y \
             libwebkit2gtk-4.1-dev \
-            libappindicator3-dev \
+            build-essential \
+            curl \
+            wget \
+            file \
+            libxdo-dev \
+            libssl-dev \
+            libayatana-appindicator3-dev \
             librsvg2-dev \
             patchelf \
-            libgtk-3-dev \
-            libayatana-appindicator3-dev \
             xdg-utils
 
       - name: Install Rust
@@ -271,7 +275,7 @@ jobs:
           merge-multiple: false
 
       - name: List artifacts
-        run: find artifacts -type f -ls
+        run: find artifacts -type f -ls || true
 
       - name: Resolve release tag
         id: tag
