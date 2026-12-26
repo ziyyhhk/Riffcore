@@ -43,15 +43,14 @@
       this._suspendTimer = null;
       this._attachedElement = null;
       this._routingState = null;
-      // WebKit (Linux WebKitGTK / Safari) pitch-shift state. WebKit installs
-      // its pitch-preserving scaletempo element only when the GStreamer
-      // pipeline is first created and ignored preservesPitch changes made
-      // afterwards (WebKit bug 240405), which is why linked speed/pitch
-      // never changed pitch on Linux. On WebKit we therefore keep the
-      // element pitch-preserved and shift pitch in the WebAudio graph.
+      // Pitch-shift state. Pitch is shifted in the WebAudio graph (below)
+      // instead of relying on HTMLMediaElement.preservesPitch: WebKitGTK
+      // installs its pitch-preserving scaletempo element only when the
+      // GStreamer pipeline is first created and ignores preservesPitch
+      // changes made afterwards (WebKit bug 240405), so on Linux the old
+      // approach changed tempo but never pitch.
       this._pitchWindow = 0.12;
       this._pitchRatio = 1.0;
-      this._platformWebKitOverride = null;
       this.pitchIn = null; this.pitchOut = null;
       this.pitchDelayA = null; this.pitchDelayB = null;
       this.pitchGainA = null; this.pitchGainB = null;
@@ -123,37 +122,21 @@
     }
 
 
-    _isWebKitWebAudio() {
-      if (this._platformWebKitOverride !== null && this._platformWebKitOverride !== undefined) {
-        return !!this._platformWebKitOverride;
-      }
-      try {
-        const ua = (typeof navigator !== 'undefined' && navigator.userAgent) || '';
-        const pf = (typeof navigator !== 'undefined' && navigator.platform) || '';
-        // Tauri on Linux always uses WebKitGTK (there is no Chromium WebView
-        // on Linux), so Linux always hits the WebKit preservesPitch bug,
-        // regardless of any Chrome-like tokens in the UA string.
-        if (/Linux/i.test(ua + ' ' + pf)) return true;
-        return /AppleWebKit/.test(ua) && !/Chrome|Chromium|Edg|OPR|Firefox|FxiOS/.test(ua);
-      } catch (_) { return false; }
-    }
-
     _pitchPlan() {
       const s = this.audioSettings;
       const sp = (s.speedPitch === undefined ? 1.0 : s.speedPitch);
       const pitchSt = s.pitch || 0;
       const pitchActive = (sp !== 1.0 || pitchSt !== 0);
       const rate = pitchActive ? (sp * Math.pow(2, pitchSt / 12)) : (s.speed === undefined ? 1.0 : s.speed);
-      const webKit = this._isWebKitWebAudio();
+      const graphReady = !!(this.pitchIn && this.pitchDelayA && this.pitchOsc);
       return {
         pitchActive,
         rate,
-        webKit,
-        useGraphPitch: pitchActive && webKit,
-        // On WebKit the element must stay pitch-preserved (its pipeline is
-        // built once) and the graph performs the pitch shift by `rate`.
-        elementPreservesPitch: (pitchActive && !webKit) ? false : true,
-        graphPitchRatio: (pitchActive && webKit) ? rate : 1.0,
+        useGraphPitch: pitchActive && graphReady,
+        graphPitchRatio: (pitchActive && graphReady) ? rate : 1.0,
+        // Graph path: element stays pitch-preserved, graph shifts pitch.
+        // Fallback (graph not built yet): let the element try native shifting.
+        elementPreservesPitch: (pitchActive && !graphReady) ? false : true,
       };
     }
 
@@ -213,7 +196,7 @@
     }
 
     _isPitchShiftOn() {
-      return !!(this._isWebKitWebAudio() && this.pitchIn && this.pitchDelayA && this.pitchOsc && Math.abs((this._pitchRatio || 1) - 1) > 0.001);
+      return !!(this.pitchIn && this.pitchDelayA && this.pitchOsc && Math.abs((this._pitchRatio || 1) - 1) > 0.001);
     }
 
 

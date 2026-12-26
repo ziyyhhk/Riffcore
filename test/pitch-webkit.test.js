@@ -5,48 +5,52 @@ const { read } = require('./renderer-source');
 require('../src/renderer/audio.js');
 const RiffAudioEngine = global.RiffAudioEngine;
 
-function engineWith(override, settings) {
+function engineWith(settings, graphReady) {
   const e = new RiffAudioEngine();
-  e._platformWebKitOverride = override;
+  if (graphReady === undefined || graphReady) {
+    e.pitchIn = {}; e.pitchDelayA = {}; e.pitchOsc = {};
+  }
   Object.assign(e.audioSettings, settings);
   return e;
 }
 
-test('webkit linked speed: graph shifts pitch by rate, element stays preserved', () => {
-  const e = engineWith(true, { speed: 1.0, speedPitch: 1.25, pitch: 0 });
+test('linked speed: graph shifts pitch by rate, element stays preserved', () => {
+  const e = engineWith({ speed: 1.0, speedPitch: 1.25, pitch: 0 });
   const p = e._pitchPlan();
   assert.equal(p.pitchActive, true);
-  assert.equal(p.webKit, true);
   assert.equal(p.rate, 1.25);
-  assert.equal(p.elementPreservesPitch, true);
+  assert.equal(p.useGraphPitch, true);
   assert.equal(p.graphPitchRatio, 1.25);
+  assert.equal(p.elementPreservesPitch, true);
 });
 
-test('webkit pitch slider: graph ratio follows semitones', () => {
-  const e = engineWith(true, { speed: 1.0, speedPitch: 1.0, pitch: 2 });
+test('pitch slider: graph ratio follows semitones', () => {
+  const e = engineWith({ speed: 1.0, speedPitch: 1.0, pitch: 2 });
   const p = e._pitchPlan();
   assert.ok(Math.abs(p.rate - Math.pow(2, 2 / 12)) < 1e-9);
   assert.equal(p.graphPitchRatio, p.rate);
   assert.equal(p.elementPreservesPitch, true);
 });
 
-test('webkit unlinked speed: no graph pitch shift', () => {
-  const e = engineWith(true, { speed: 1.35, speedPitch: 1.0, pitch: 0 });
+test('unlinked speed: tempo only, no pitch shift', () => {
+  const e = engineWith({ speed: 1.35, speedPitch: 1.0, pitch: 0 });
   const p = e._pitchPlan();
   assert.equal(p.pitchActive, false);
   assert.equal(p.rate, 1.35);
   assert.equal(p.graphPitchRatio, 1.0);
+  assert.equal(p.useGraphPitch, false);
 });
 
-test('non-webkit linked speed keeps native preservesPitch=false path', () => {
-  const e = engineWith(false, { speed: 1.0, speedPitch: 1.25, pitch: 0 });
+test('native fallback when pitch graph is not built yet', () => {
+  const e = engineWith({ speed: 1.0, speedPitch: 1.25, pitch: 0 }, false);
   const p = e._pitchPlan();
-  assert.equal(p.elementPreservesPitch, false);
+  assert.equal(p.useGraphPitch, false);
   assert.equal(p.graphPitchRatio, 1.0);
+  assert.equal(p.elementPreservesPitch, false);
 });
 
 test('pitch delay params stay in bounds for 0.5x..2x', () => {
-  const e = engineWith(true, {});
+  const e = engineWith({}, false);
   for (const r of [0.5, 0.82, 1.0, 1.25, 2.0]) {
     const d = e._pitchDelayParams(r);
     assert.ok(d.centre - Math.abs(d.scale) >= 0.009, 'r=' + r + ' min delay');
@@ -57,8 +61,8 @@ test('pitch delay params stay in bounds for 0.5x..2x', () => {
   assert.equal(one.centre, 0.01);
 });
 
-test('applySettings on webkit sets element rate and pitch ratio', () => {
-  const e = engineWith(true, { speed: 1.0, speedPitch: 1.25, pitch: 0, eq: { low: 0, mid: 0, high: 0 }, eqBands: [0,0,0,0,0,0,0,0,0,0] });
+test('applySettings sets element rate and pitch ratio', () => {
+  const e = engineWith({ speed: 1.0, speedPitch: 1.25, pitch: 0, eq: { low: 0, mid: 0, high: 0 }, eqBands: [0,0,0,0,0,0,0,0,0,0] });
   const el = { preservesPitch: true, playbackRate: 1, defaultPlaybackRate: 1 };
   e.applySettings(el);
   assert.equal(el.playbackRate, 1.25);
@@ -73,15 +77,62 @@ test('pitch shifter is built and routed in the graph', () => {
   assert.ok(s.includes("type = 'sawtooth'"));
   assert.ok(s.includes('pitchOut.connect(graphInput)'));
   assert.ok(s.includes('_isPitchShiftOn'));
+  assert.ok(!s.includes('_isWebKitWebAudio'), 'no fragile platform detection');
 });
 
-test('linux platform forces graph pitch even with Chrome-like UA token', () => {
-  const e = new RiffAudioEngine();
-  e._platformWebKitOverride = null;
-  global.navigator = { userAgent: 'Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/120.0.0.0 Safari/537.36', platform: 'Linux x86_64' };
-  try {
-    assert.equal(e._isWebKitWebAudio(), true);
-  } finally {
-    delete global.navigator;
+// Pure-JS simulation of the two-tap modulated-delay shifter (same equations
+// as _pitchDelayParams + sawtooth/envelope wiring in _createPitchShifter):
+// a 440Hz sine through the shifter at ratio r must come out at ~440*r Hz.
+function simulateShifter(ratio, sr) {
+  sr = sr || 8000;
+  const W = 0.12;
+  const scale = -(((ratio - 1) * W) / 2) || 0;
+  const centre = Math.abs(scale) + 0.01;
+  const dur = 2.0;
+  const n = Math.floor(sr * dur);
+  const input = new Float32Array(n);
+  for (let i = 0; i < n; i++) input[i] = Math.sin(2 * Math.PI * 440 * (i / sr));
+  const out = new Float32Array(n);
+  const read = (idx) => {
+    if (idx < 0) return 0;
+    const i0 = Math.floor(idx); const frac = idx - i0;
+    const a = input[Math.min(i0, n - 1)];
+    const b = input[Math.min(i0 + 1, n - 1)];
+    return a + (b - a) * frac;
+  };
+  for (let i = 0; i < n; i++) {
+    const t = i / sr;
+    const p = (t / W) % 1;
+    const s1 = 2 * p - 1;
+    const p2 = (p + 0.5) % 1;
+    const s2 = 2 * p2 - 1;
+    const dA = centre + scale * s1;
+    const dB = centre + scale * s2;
+    const gA = 1 - Math.abs(s1);
+    const gB = 1 - Math.abs(s2);
+    out[i] = gA * read(i - dA * sr) + gB * read(i - dB * sr);
+  }
+  return { out, sr };
+}
+
+function estimateFreq(buf, sr) {
+  const start = Math.floor(sr * 0.6);
+  const seg = buf.slice(start, start + Math.floor(sr * 0.8));
+  let bestLag = -1; let bestVal = -Infinity;
+  const minLag = Math.floor(sr / 1200); const maxLag = Math.floor(sr / 100);
+  for (let lag = minLag; lag <= maxLag; lag++) {
+    let sum = 0;
+    for (let i = 0; i < seg.length - lag; i++) sum += seg[i] * seg[i + lag];
+    if (sum > bestVal) { bestVal = sum; bestLag = lag; }
+  }
+  return sr / bestLag;
+}
+
+test('shifter DSP simulation actually shifts pitch', () => {
+  for (const r of [0.75, 1.5]) {
+    const sim = simulateShifter(r);
+    const f = estimateFreq(sim.out, sim.sr);
+    const expected = 440 * r;
+    assert.ok(Math.abs(f - expected) / expected < 0.06, 'r=' + r + ' got ' + f.toFixed(1) + 'Hz expected ~' + expected);
   }
 });
