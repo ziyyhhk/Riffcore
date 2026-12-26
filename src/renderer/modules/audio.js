@@ -4448,6 +4448,10 @@ window.rememberWaveShown = window.rememberWaveShown || function(fresh) {};
   if (el.nativeAudio) {
     el.nativeAudio.addEventListener('volumechange', () => {
       if (!el.nativeAudio) return;
+      // In graph mode the element volume is not authoritative (WebKitGTK
+      // resets/reports it independently of the audible graph gain), so
+      // never sync state.volume from it - that forced the slider to 0%.
+      if (audioEngine && audioEngine.graphInitialized) return;
       const extMuted = !!el.nativeAudio.muted;
       const extVol = Math.round(el.nativeAudio.volume * 100) / 100;
       

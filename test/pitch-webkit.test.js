@@ -51,10 +51,11 @@ test('native fallback when pitch graph is not built yet', () => {
 
 test('pitch delay params stay in bounds for 0.5x..2x', () => {
   const e = engineWith({}, false);
-  for (const r of [0.5, 0.82, 1.0, 1.25, 2.0]) {
+  for (const r of [0.25, 0.5, 0.82, 1.0, 1.25, 2.0, 4.0]) {
     const d = e._pitchDelayParams(r);
     assert.ok(d.centre - Math.abs(d.scale) >= 0.009, 'r=' + r + ' min delay');
-    assert.ok(d.centre + Math.abs(d.scale) <= 0.3, 'r=' + r + ' max delay');
+    assert.ok(d.centre + Math.abs(d.scale) <= 0.6, 'r=' + r + ' max delay');
+    assert.ok(d.window >= 0.03 && d.window <= 0.12, 'r=' + r + ' window in range');
   }
   const one = e._pitchDelayParams(1);
   assert.equal(one.scale, 0);
@@ -85,9 +86,10 @@ test('pitch shifter is built and routed in the graph', () => {
 // a 440Hz sine through the shifter at ratio r must come out at ~440*r Hz.
 function simulateShifter(ratio, sr) {
   sr = sr || 8000;
-  const W = 0.12;
-  const scale = -(((ratio - 1) * W) / 2) || 0;
-  const centre = Math.abs(scale) + 0.01;
+  const params = new RiffAudioEngine()._pitchDelayParams(ratio);
+  const W = params.window;
+  const scale = params.scale;
+  const centre = params.centre;
   const dur = 2.0;
   const n = Math.floor(sr * dur);
   const input = new Float32Array(n);
@@ -142,4 +144,24 @@ test('routing teardown must not disconnect pitchIn internal wiring', () => {
   assert.ok(!s.includes('this.pitchIn.disconnect()'), 'pitchIn.disconnect() severs pitchIn->delay lines and silences the shifter');
   assert.ok(s.includes('this.pitchIn.connect(this.pitchDelayA)'));
   assert.ok(s.includes('this.pitchIn.connect(this.pitchDelayB)'));
+});
+
+test('player volume drives graph master gain', () => {
+  const e = new RiffAudioEngine();
+  e.masterGain = { gain: { value: 1 } };
+  e.volume = 0.5;
+  e.isMuted = false;
+  e.audioSettings.volume = 0.8;
+  e._applyMasterVolume();
+  assert.ok(Math.abs(e.masterGain.gain.value - 0.2) < 1e-9, 'expected 0.5^2*0.8=0.2 got ' + e.masterGain.gain.value);
+  e.isMuted = true;
+  e._applyMasterVolume();
+  assert.equal(e.masterGain.gain.value, 0);
+});
+
+test('volumechange watcher ignores element volume in graph mode', () => {
+  const s = read('modules/audio.js');
+  assert.ok(s.includes('audioEngine.graphInitialized) return'));
+  const a = read('audio.js');
+  assert.ok(a.includes('playerVol * playerVol * settingsVol'));
 });

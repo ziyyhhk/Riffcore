@@ -142,9 +142,14 @@
 
     _pitchDelayParams(ratio) {
       const r = (Number.isFinite(ratio) && ratio > 0) ? ratio : 1.0;
-      const scale = (-(((r - 1) * (this._pitchWindow || 0.12)) / 2)) || 0;
+      // Shorter window for larger shifts: keeps the delay jump (and the
+      // resulting warble/artifacts) bounded at extreme speed/pitch combos.
+      let window = this._pitchWindow || 0.12;
+      const dev = Math.abs(r - 1);
+      if (dev > 0.001) window = Math.max(0.03, Math.min(0.12, 0.06 / dev));
+      const scale = (-(((r - 1) * window) / 2)) || 0;
       const centre = Math.abs(scale) + 0.01;
-      return { scale, centre };
+      return { scale, centre, window };
     }
 
     _createPitchShifter() {
@@ -153,8 +158,8 @@
       const W = this._pitchWindow || 0.12;
       this.pitchIn = ctx.createGain();
       this.pitchOut = ctx.createGain();
-      this.pitchDelayA = ctx.createDelay(0.3);
-      this.pitchDelayB = ctx.createDelay(0.3);
+      this.pitchDelayA = ctx.createDelay(0.6);
+      this.pitchDelayB = ctx.createDelay(0.6);
       this.pitchDelayA.delayTime.value = 0.01;
       this.pitchDelayB.delayTime.value = 0.01;
       this.pitchGainA = ctx.createGain(); this.pitchGainA.gain.value = 0;
@@ -173,7 +178,7 @@
       this.pitchModB = ctx.createGain(); this.pitchModB.gain.value = 0;
       this.pitchOsc.connect(this.pitchModA); this.pitchModA.connect(this.pitchDelayA.delayTime);
       this.pitchOscDelay.connect(this.pitchModB); this.pitchModB.connect(this.pitchDelayB.delayTime);
-      const tri = new Float32Array([0, 1, 0]);
+      const tri = new Float32Array([0, 0.1464, 0.5, 0.8536, 1, 0.8536, 0.5, 0.1464, 0]);
       const shaperA = ctx.createWaveShaper(); shaperA.curve = tri;
       const shaperB = ctx.createWaveShaper(); shaperB.curve = tri;
       this.pitchOsc.connect(shaperA); shaperA.connect(this.pitchGainA.gain);
@@ -192,6 +197,8 @@
         this.pitchModB.gain.setTargetAtTime(params.scale, t, 0.03);
         this.pitchDelayA.delayTime.setTargetAtTime(params.centre, t, 0.03);
         this.pitchDelayB.delayTime.setTargetAtTime(params.centre, t, 0.03);
+        if (this.pitchOsc && params.window) this.pitchOsc.frequency.setTargetAtTime(1 / params.window, t, 0.03);
+        if (this.pitchOscDelay && params.window) this.pitchOscDelay.delayTime.setTargetAtTime(params.window / 2, t, 0.03);
       } catch (_) {}
     }
 
@@ -622,7 +629,9 @@
         } catch (_) {}
       }
       if (this.masterGain) {
-        this.masterGain.gain.value = this.isMuted ? 0 : (Number.isFinite(this.audioSettings.volume) ? this.audioSettings.volume : 1.0);
+        const playerVol = this.isMuted ? 0 : (Number.isFinite(this.volume) ? this.volume : 0.85);
+        const settingsVol = Number.isFinite(this.audioSettings.volume) ? this.audioSettings.volume : 1.0;
+        this.masterGain.gain.value = playerVol * playerVol * settingsVol;
       }
     }
 
