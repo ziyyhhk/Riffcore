@@ -129,6 +129,11 @@
       }
       try {
         const ua = (typeof navigator !== 'undefined' && navigator.userAgent) || '';
+        const pf = (typeof navigator !== 'undefined' && navigator.platform) || '';
+        // Tauri on Linux always uses WebKitGTK (there is no Chromium WebView
+        // on Linux), so Linux always hits the WebKit preservesPitch bug,
+        // regardless of any Chrome-like tokens in the UA string.
+        if (/Linux/i.test(ua + ' ' + pf)) return true;
         return /AppleWebKit/.test(ua) && !/Chrome|Chromium|Edg|OPR|Firefox|FxiOS/.test(ua);
       } catch (_) { return false; }
     }
@@ -144,6 +149,7 @@
         pitchActive,
         rate,
         webKit,
+        useGraphPitch: pitchActive && webKit,
         // On WebKit the element must stay pitch-preserved (its pipeline is
         // built once) and the graph performs the pitch shift by `rate`.
         elementPreservesPitch: (pitchActive && !webKit) ? false : true,
@@ -207,7 +213,7 @@
     }
 
     _isPitchShiftOn() {
-      return !!(this._isWebKitWebAudio() && this.pitchIn && Math.abs((this._pitchRatio || 1) - 1) > 0.001);
+      return !!(this._isWebKitWebAudio() && this.pitchIn && this.pitchDelayA && this.pitchOsc && Math.abs((this._pitchRatio || 1) - 1) > 0.001);
     }
 
 

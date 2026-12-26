@@ -74,3 +74,14 @@ test('pitch shifter is built and routed in the graph', () => {
   assert.ok(s.includes('pitchOut.connect(graphInput)'));
   assert.ok(s.includes('_isPitchShiftOn'));
 });
+
+test('linux platform forces graph pitch even with Chrome-like UA token', () => {
+  const e = new RiffAudioEngine();
+  e._platformWebKitOverride = null;
+  global.navigator = { userAgent: 'Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/120.0.0.0 Safari/537.36', platform: 'Linux x86_64' };
+  try {
+    assert.equal(e._isWebKitWebAudio(), true);
+  } finally {
+    delete global.navigator;
+  }
+});
