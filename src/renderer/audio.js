@@ -375,7 +375,9 @@
 
       try {
         this.mediaSource.disconnect();
-        if (this.pitchIn) this.pitchIn.disconnect();
+        // NOTE: pitchIn must NOT be disconnected here - its outputs to the
+        // shifter delay lines are internal wiring, not routing. Disconnecting
+        // it permanently silenced the pitch shifter (verified on WebKitGTK).
         if (this.pitchOut) this.pitchOut.disconnect();
         this.stdInput.disconnect();
         this.hqLimiter.disconnect();

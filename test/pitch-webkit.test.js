@@ -136,3 +136,10 @@ test('shifter DSP simulation actually shifts pitch', () => {
     assert.ok(Math.abs(f - expected) / expected < 0.06, 'r=' + r + ' got ' + f.toFixed(1) + 'Hz expected ~' + expected);
   }
 });
+
+test('routing teardown must not disconnect pitchIn internal wiring', () => {
+  const s = read('audio.js');
+  assert.ok(!s.includes('this.pitchIn.disconnect()'), 'pitchIn.disconnect() severs pitchIn->delay lines and silences the shifter');
+  assert.ok(s.includes('this.pitchIn.connect(this.pitchDelayA)'));
+  assert.ok(s.includes('this.pitchIn.connect(this.pitchDelayB)'));
+});
