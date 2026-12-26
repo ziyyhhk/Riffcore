@@ -607,11 +607,12 @@ pub fn run() {
 
             #[cfg(not(any(target_os = "windows", target_os = "android", target_os = "ios")))]
             let window = tauri::WebviewWindowBuilder::new(app, "main", tauri::WebviewUrl::App(start_url.into()))
-                .title("Riff Rust")
+                .title("Riffcore")
                 .inner_size(win_w, win_h)
                 .position(win_x, win_y)
                 .min_inner_size(800.0, 540.0)
                 .decorations(false)
+                .transparent(true)
                 .resizable(true)
                 .visible(false)
                 .maximized(win_maximized)
@@ -620,6 +621,7 @@ pub fn run() {
                 .on_page_load(|window, payload| {
                     if payload.event() == PageLoadEvent::Finished {
                         let _ = window.show();
+                        ensure_not_topmost(&window);
                     }
                 })
                 .build()?;

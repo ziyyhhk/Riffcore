@@ -1,6 +1,6 @@
 [package]
 name = "riffcore"
-version = "0.1.39"
+version = "0.1.40"
 description = "Riffcore - a fast, low-memory desktop music player, rebuilt in Rust"
 authors = ["rootscripts", "Riffcore contributors"]
 edition = "2021"
@@ -15,7 +15,7 @@ tauri-build = { version = "2", features = [] }
 
 [dependencies]
 futures-util = "0.3"
-tauri = { version = "2", features = ["protocol-asset"] }
+tauri = { version = "2", features = ["protocol-asset", "macos-private-api"] }
 tauri-plugin-dialog = "2"
 serde = { version = "1", features = ["derive"] }
 serde_json = "1"
@@ -30,7 +30,7 @@ rand = "0.8"
 tower-http = { version = "0.6", features = ["cors"] }
 
 [target.'cfg(not(any(target_os = "android", target_os = "ios")))'.dependencies]
-tauri = { version = "2", features = ["protocol-asset", "tray-icon"] }
+tauri = { version = "2", features = ["protocol-asset", "tray-icon", "macos-private-api"] }
 tauri-plugin-global-shortcut = "2"
 
 [target.'cfg(windows)'.dependencies]
