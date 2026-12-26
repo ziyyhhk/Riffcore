@@ -153,7 +153,7 @@
 
     _pitchDelayParams(ratio) {
       const r = (Number.isFinite(ratio) && ratio > 0) ? ratio : 1.0;
-      const scale = -(((r - 1) * (this._pitchWindow || 0.12)) / 2);
+      const scale = (-(((r - 1) * (this._pitchWindow || 0.12)) / 2)) || 0;
       const centre = Math.abs(scale) + 0.01;
       return { scale, centre };
     }
