@@ -25,7 +25,7 @@ use crate::ytm;
 
 pub type Shared = Arc<AppState>;
 
-const NOT_PORTED: &str = "not yet ported in Riff Rust v0.1";
+const NOT_PORTED: &str = "not yet ported in Riffcore v0.1";
 
 /// Tag metadata for cached MP3s, so the offline list shows real titles instead
 /// of bare video ids. Keyed by full path; entries older than 10 minutes are
@@ -121,6 +121,7 @@ fn best_search_hit<'a>(hits: &'a [Value], title: &str, artist: &str) -> Option<&
     let wanted_artist = match_key(artist);
     let mut best: Option<&'a Value> = None;
     let mut best_score = i32::MIN;
+    let mut best_title_match = false;
 
     for hit in hits {
         let hit_title_raw = hit.get("title").and_then(Value::as_str).unwrap_or("");
@@ -129,6 +130,7 @@ fn best_search_hit<'a>(hits: &'a [Value], title: &str, artist: &str) -> Option<&
         let hit_artist = match_key(hit_artist_raw);
         let mut score = 0i32;
 
+        let mut title_matched = false;
         if !wanted_title.is_empty()
             && !hit_title.is_empty()
             && (hit_title.contains(&wanted_title)
@@ -136,6 +138,7 @@ fn best_search_hit<'a>(hits: &'a [Value], title: &str, artist: &str) -> Option<&
                 || (!wanted_title_prefix.is_empty()
                     && hit_title.contains(&wanted_title_prefix)))
         {
+            title_matched = true;
             score += 4;
         }
         if !wanted_artist.is_empty()
@@ -164,11 +167,16 @@ fn best_search_hit<'a>(hits: &'a [Value], title: &str, artist: &str) -> Option<&
 
         if best.is_none() || score > best_score {
             best_score = score;
+            best_title_match = title_matched;
             best = Some(hit);
         }
     }
 
-    best
+    if best_title_match && best_score >= 4 {
+        best
+    } else {
+        None
+    }
 }
 
 fn json_ok(payload: Value) -> Response {
@@ -204,6 +212,22 @@ async fn album_tracks(State(state): State<Shared>, Query(q): Query<HashMap<Strin
     };
     let body: Value = resp.json().await.unwrap_or(Value::Null);
     let data = body.get("data").and_then(|v| v.as_array()).cloned().unwrap_or_default();
+    // The tracks subresource carries no album artwork: the cover lives on
+    // the album object itself. Fetch it once so every track gets real art
+    // (and the real album name) instead of an empty thumbnail.
+    let mut album_cover = String::new();
+    let mut album_name = String::new();
+    if let Ok(info_resp) = state.http().get(&format!("https://api.deezer.com/album/{dz_id}")).send().await {
+        if let Ok(info) = info_resp.json::<Value>().await {
+            album_name = info.get("title").and_then(|v| v.as_str()).unwrap_or("").to_string();
+            for key in ["cover_big", "cover_xl", "cover_medium", "cover_small", "cover"] {
+                if let Some(c) = info.get(key).and_then(|v| v.as_str()).filter(|s| !s.is_empty()) {
+                    album_cover = c.to_string();
+                    break;
+                }
+            }
+        }
+    }
     let mut out = Vec::new();
     for (idx, t) in data.iter().enumerate() {
         let tid = t.get("id").and_then(|v| v.as_u64()).unwrap_or(0);
@@ -217,9 +241,10 @@ async fn album_tracks(State(state): State<Shared>, Query(q): Query<HashMap<Strin
             "id": format!("dz-{tid}"),
             "title": title,
             "artist": artist,
-            "album": title,
+            "album": if album_name.is_empty() { title.clone() } else { album_name.clone() },
             "duration": duration,
-            "thumbnail": "",
+            "thumbnail": album_cover.clone(),
+            "cover": album_cover.clone(),
             "platform": "deezer",
             "source": "deezer",
             "isExplicit": false,
@@ -778,12 +803,17 @@ fn ensure_mp3_cached(resolved_id: &str, page_target: &str, stream_url: &str) -> 
             // competing download (the winner takes ~10-30 s worst case, far
             // more than the old 20 s timeout that forced players to fall back
             // to an undecodable stream).
-            for _ in 0..600 {
+            // Cap the join: an old 60 s wait could hold a foreground play request
+            // hostage when a background prefetch stalled. 15 s still covers the
+            // normal ranged-download + ffmpeg job, but a stuck worker now fails
+            // fast and lets the resolve path fall back to a proxied stream.
+            for _ in 0..150 {
                 if target.is_file() {
                     return Some(target);
                 }
                 std::thread::sleep(Duration::from_millis(100));
             }
+            util::log_line("WARN", &format!("cache join timed out for {resolved_id}"));
             return target.is_file().then_some(target);
         }
     };
@@ -1027,9 +1057,21 @@ fn transcode_to_cache_sync(resolved_id: &str, input: &str) -> Option<PathBuf> {
     }
 }
 
+fn normalize_search_platform(platform: &str) -> String {
+    match platform.trim().to_ascii_lowercase().as_str() {
+        "yt" => "youtube".to_string(),
+        "youtube" => "youtube".to_string(),
+        "ytm" | "ytmusic" | "youtubemusic" => "ytmusic".to_string(),
+        "sc" | "soundcloud" => "soundcloud".to_string(),
+        "rifflibrary" | "riff_library" | "library" => "rifflibrary".to_string(),
+        "" => String::new(),
+        other => other.to_string(),
+    }
+}
+
 async fn search(State(state): State<Shared>, Query(q): Query<HashMap<String, String>>) -> Response {
     let query = qp(&q, "q");
-    let platform = qp(&q, "platform");
+    let platform = normalize_search_platform(&qp(&q, "platform"));
     let limit: usize = q.get("limit").and_then(|v| v.parse().ok()).unwrap_or(10).clamp(1, 24);
     if query.trim().is_empty() {
         return json_ok(json!({ "success": true, "tracks": [] }));
@@ -1059,9 +1101,18 @@ async fn search(State(state): State<Shared>, Query(q): Query<HashMap<String, Str
                 }
             }
         };
+        let sc_tracks_capped = async move {
+            match tokio::time::timeout(Duration::from_secs(8), sc_tracks_future).await {
+                Ok(result) => result,
+                Err(_) => {
+                    util::log_line("WARN", "soundcloud search timed out after 8s; continuing with YouTube Music results only");
+                    Ok(Vec::new())
+                }
+            }
+        };
         let (ytm_tracks, sc_tracks) = futures_util::future::join(
             ytm::search(&state.http(), query.trim(), limit),
-            sc_tracks_future,
+            sc_tracks_capped,
         )
         .await;
         let ytm_tracks = ytm_tracks.unwrap_or_default();
@@ -1126,6 +1177,17 @@ async fn search(State(state): State<Shared>, Query(q): Query<HashMap<String, Str
             Ok(_) => util::log_line("INFO", "soundcloud search returned no tracks; using yt-dlp"),
             Err(e) => util::log_line("WARN", &format!("{e}; using yt-dlp")),
         }
+    }
+
+    if platform.eq_ignore_ascii_case("youtube") {
+        let search_target = format!("ytsearch{}:{}", limit, query.trim());
+        return match ytdlp_search(&state, &search_target, "youtube").await {
+            Ok(tracks) => json_ok(json!({ "success": true, "tracks": tracks, "platform": "youtube" })),
+            Err(e) => {
+                util::log_line("WARN", &format!("youtube search failed: {e}"));
+                json_ok(json!({ "success": false, "tracks": [], "error": e, "platform": "youtube" }))
+            }
+        };
     }
 
     // Fast path: direct YouTube Music search. No child process, no Python startup.
@@ -1499,35 +1561,14 @@ async fn stream_info(State(state): State<Shared>, Query(q): Query<HashMap<String
         };
         if let Some(direct_url) = direct_url {
             let resolved_id = id.clone();
-            // WebView2 on this machine can't decode AAC/m4a (code=4), so handing
-            // it the raw proxy URL just forces a 15–60 s decode-failure recovery.
-            // Transcode to a guaranteed MP3 synchronously instead (ranged
-            // download ~1–2 s + ffmpeg); fall back to the proxy URL if that fails.
-            let tid = resolved_id.clone();
-            let page = target.clone();
-            let url = direct_url.clone();
-            let mp3 = tokio::task::spawn_blocking(move || {
-                ensure_mp3_cached(&tid, &page, &url)
-            })
-            .await;
-            if let Ok(Some(_)) = mp3 {
-                let port = state.server_port;
-                let payload = json!({
-                    "success": true,
-                    "isLocal": true,
-                    "isHls": false,
-                    "mimeType": "audio/mpeg",
-                    "streamUrl": format!("http://127.0.0.1:{port}/api/local-track?id={resolved_id}"),
-                    "resolvedId": resolved_id,
-                    "duration": duration_q.parse::<u64>().unwrap_or(0),
-                    "title": title,
-                    "artist": artist,
-                    "thumbnail": "",
-                    "direct": true,
-                });
-                state::cache_put(&state.stream_cache, cache_key, payload.clone(), 256, Duration::from_secs(600));
-                return json_ok(payload);
-            }
+            // Upstream v0.8.1 sends the playable URL as soon as it is resolved and
+            // warms the disk cache afterwards. Doing the whole ranged download +
+            // ffmpeg transcode inside this request made the renderer wait for the
+            // entire song before it could set audio.src (the "loads forever" bug).
+            // The cache is still built below in a background thread, so a repeat
+            // play is an instant local hit. On webviews that cannot decode AAC the
+            // renderer's existing decode-failure retry (forceYtDlp=1) joins that
+            // in-flight cache job and receives the guaranteed local MP3.
         let port = state.server_port;
         let proxied = format!(
             "http://127.0.0.1:{port}/api/audio-proxy?url={}",
@@ -2107,6 +2148,10 @@ async fn download(State(state): State<Shared>, Query(q): Query<HashMap<String, S
     let format = qp(&q, "format");
     let format = if format.is_empty() { "mp3".to_string() } else { format };
     let custom_dir = qp(&q, "customDir");
+    // Optional trim range (seconds), used by the Download-track modal when the
+    // user narrowed the selection. yt-dlp cuts the section itself.
+    let start_sec = qp(&q, "start").trim().parse::<f64>().ok();
+    let end_sec = qp(&q, "end").trim().parse::<f64>().ok();
 
     let target = if !url.trim().is_empty() {
         url.clone()
@@ -2151,7 +2196,7 @@ async fn download(State(state): State<Shared>, Query(q): Query<HashMap<String, S
         _ => "mp3".to_string(),
     };
 
-    let args = vec![
+    let mut args = vec![
         "--no-warnings".to_string(),
         "--no-playlist".to_string(),
         "-x".to_string(),
@@ -2161,13 +2206,31 @@ async fn download(State(state): State<Shared>, Query(q): Query<HashMap<String, S
         audio_bitrate.to_string(),
         "--embed-thumbnail".to_string(),
         "--add-metadata".to_string(),
+    ];
+    if let (Some(start), Some(end)) = (start_sec, end_sec) {
+        if end > start + 0.1 && start >= 0.0 {
+            args.push("--download-sections".to_string());
+            args.push(format!("*{start}-{end}"));
+        }
+    }
+    args.extend([
         "-o".to_string(),
         out_template,
         target.clone(),
-    ];
+    ]);
 
-    // Blocking spawn on a blocking thread (frontend awaits the whole download)
-    let result = tokio::task::spawn_blocking(move || run_yt_dlp(&state, &args, 900)).await;
+    // Blocking spawn on a blocking thread (frontend awaits the whole download).
+    // YouTube edges intermittently answer 403 to the media request even when
+    // the URL is fine; a second attempt normally succeeds, so retry once.
+    let result = tokio::task::spawn_blocking(move || {
+        let first = run_yt_dlp(&state, &args, 900);
+        if first.is_err() {
+            util::log_line("WARN", "yt-dlp download failed; retrying once");
+            return run_yt_dlp(&state, &args, 900);
+        }
+        first
+    })
+    .await;
     match result {
         Ok(Ok(_)) => {
             // Find the produced file to report its path
@@ -2337,16 +2400,34 @@ async fn proxy_test(State(_state): State<Shared>, Json(body): Json<Value>) -> Re
 
 // ------------------------------------------------------------------ lyrics
 
-async fn save_custom_lyrics(State(_state): State<Shared>, Json(body): Json<Value>) -> Response {
-    let title = body.get("title").and_then(|v| v.as_str()).unwrap_or("").trim().to_string();
-    let artist = body.get("artist").and_then(|v| v.as_str()).unwrap_or("").trim().to_string();
-    let lyrics = body.get("lyrics").and_then(|v| v.as_str()).unwrap_or("").to_string();
-    if title.is_empty() || lyrics.is_empty() {
-        return json_err(StatusCode::BAD_REQUEST, "missing title or lyrics");
+async fn save_custom_lyrics(State(_state): State<Shared>, Query(q): Query<HashMap<String, String>>, Json(body): Json<Value>) -> Response {
+    let title = body.get("title").and_then(|v| v.as_str())
+        .or_else(|| q.get("title").map(|s| s.as_str()))
+        .unwrap_or("").trim().to_string();
+    let artist = body.get("artist").and_then(|v| v.as_str())
+        .or_else(|| q.get("artist").map(|s| s.as_str()))
+        .unwrap_or("").trim().to_string();
+    let Some(lyrics) = body.get("lyrics").and_then(|v| v.as_str()) else {
+        return json_err(StatusCode::BAD_REQUEST, "missing or invalid lyrics");
+    };
+    let lyrics = lyrics.to_string();
+    if title.is_empty() {
+        return json_err(StatusCode::BAD_REQUEST, "missing title");
     }
     let safe = |s: &str| s.chars().map(|c| if c.is_ascii_alphanumeric() || c == '-' || c == '_' || c == ' ' { c } else { '_' }).collect::<String>();
     let dir = util::data_dir().join("custom-lyrics");
     let _ = fs::create_dir_all(&dir);
+    if lyrics.trim().is_empty() {
+        for ext in ["lrc", "txt"] {
+            let path = dir.join(format!("{} - {}.{ext}", safe(&artist).trim(), safe(&title).trim()));
+            match fs::remove_file(&path) {
+                Ok(_) => {}
+                Err(e) if e.kind() == std::io::ErrorKind::NotFound => {}
+                Err(e) => return json_err(StatusCode::INTERNAL_SERVER_ERROR, &format!("could not remove lyrics: {e}")),
+            }
+        }
+        return json_ok(json!({ "success": true, "removed": true }));
+    }
     let path = dir.join(format!("{} - {}.lrc", safe(&artist).trim(), safe(&title).trim()));
     match fs::write(&path, lyrics) {
         Ok(_) => json_ok(json!({ "success": true, "path": path.to_string_lossy() })),
@@ -2946,6 +3027,14 @@ async fn spotify_import(State(state): State<Shared>, Query(q): Query<HashMap<Str
 
 async fn playlist_import(State(state): State<Shared>, Query(q): Query<HashMap<String, String>>) -> Response {
     let url = qp(&q, "url");
+    let requested_platform = normalize_search_platform(&qp(&q, "platform"));
+    let track_platform: &str = if requested_platform.eq_ignore_ascii_case("soundcloud") || url.contains("soundcloud.com") {
+        "soundcloud"
+    } else if url.contains("music.youtube.com") {
+        "ytmusic"
+    } else {
+        "youtube"
+    };
     if parse_spotify_playlist_id(&url).is_some() {
         return spotify_import(State(state), Query(q)).await;
     }
@@ -2976,6 +3065,10 @@ async fn playlist_import(State(state): State<Shared>, Query(q): Query<HashMap<St
                 return None;
             }
             let title = item.get("title").and_then(|v| v.as_str()).unwrap_or("Unknown").to_string();
+            let title_lc = title.to_lowercase();
+            if title_lc.contains("deleted video") || title_lc.contains("private video") {
+                return None;
+            }
             let artist = item
                 .get("uploader")
                 .or_else(|| item.get("channel"))
@@ -3004,7 +3097,7 @@ async fn playlist_import(State(state): State<Shared>, Query(q): Query<HashMap<St
                 "thumbnail": thumb,
                 "cover": thumb,
                 "url": url,
-                "platform": "ytmusic",
+                "platform": track_platform,
             }))
         })
         .collect();
@@ -3079,36 +3172,44 @@ const GOOGLE_TRANSLATE_HOSTS: [&str; 7] = [
     "translate.google.co.in",
 ];
 
+/// How many Google mirrors one batch request tries before giving up, and the
+/// per-attempt deadline. A 429 answers instantly, so extra mirrors only help
+/// when a host is actually down — and a hung host costs a full timeout per
+/// attempt. Two attempts at 3 s bound the worst case at ~6 s instead of
+/// 7 hosts × the shared client's 8 s timeout.
+const GOOGLE_BATCH_HOST_ATTEMPTS: usize = 2;
+const GOOGLE_ATTEMPT_TIMEOUT_SECS: u64 = 3;
+
 async fn google_translate_request(state: &Shared, target: &str, joined: &str) -> Option<Value> {
     let client = http_client(state);
-    for host in GOOGLE_TRANSLATE_HOSTS {
+    for host in GOOGLE_TRANSLATE_HOSTS.iter().take(GOOGLE_BATCH_HOST_ATTEMPTS) {
         let url = format!(
             "https://{host}/translate_a/single?client=gtx&sl=en&tl={}&dt=t&q={}",
             util::percent_encode(target),
             util::percent_encode(joined)
         );
-        match client.get(&url).send().await {
-            Ok(resp) => {
-                if !resp.status().is_success() {
-                    util::log_line("WARN", &format!("i18n: {host} returned status {}; trying next mirror", resp.status().as_u16()));
-                    continue;
-                }
-                match resp.json::<Value>().await {
-                    Ok(json) => {
-                        if json.get(0).is_some() {
-                            return Some(json);
-                        }
+        let attempt = async {
+            match client.get(&url).send().await {
+                Ok(resp) if resp.status().is_success() => resp.json::<Value>().await.ok().filter(|json| {
+                    if json.get(0).is_none() {
                         util::log_line("WARN", &format!("i18n: {host} returned an unparsable body; trying next mirror"));
                     }
-                    Err(_) => {
-                        util::log_line("WARN", &format!("i18n: {host} body parse failed; trying next mirror"));
-                    }
+                    json.get(0).is_some()
+                }),
+                Ok(resp) => {
+                    util::log_line("WARN", &format!("i18n: {host} returned status {}; trying next mirror", resp.status().as_u16()));
+                    None
+                }
+                Err(_) => {
+                    util::log_line("WARN", &format!("i18n: {host} request failed; trying next mirror"));
+                    None
                 }
             }
-            Err(e) => {
-                util::log_line("WARN", &format!("i18n: {host} request failed: {e}; trying next mirror"));
-            }
+        };
+        if let Ok(Some(json)) = tokio::time::timeout(Duration::from_secs(GOOGLE_ATTEMPT_TIMEOUT_SECS), attempt).await {
+            return Some(json);
         }
+        util::log_line("WARN", &format!("i18n: {host} request failed or timed out; trying next mirror"));
     }
     None
 }
@@ -3179,16 +3280,53 @@ async fn clients5_translate_chunk(
 }
 
 async fn clients5_translate_batch(
-    client: reqwest::Client,
+    state: &Shared,
     target: &str,
     texts: &[String],
 ) -> Option<Vec<String>> {
-    let mut out = Vec::with_capacity(texts.len());
-    for chunk in texts.chunks(24) {
-        let translated = clients5_translate_chunk(client.clone(), target, chunk).await?;
-        out.extend(translated);
+    // Chunks run concurrently (bounded) instead of one after another: a song
+    // is 3 chunks, a full UI sweep ~13 — sequential chunks multiplied the
+    // latency by the chunk count. A failed chunk no longer discards the
+    // chunks that succeeded: only that chunk falls back to the gtx batch,
+    // and only a total failure returns None.
+    let target_owned = target.to_string();
+    let client = http_client(state);
+    let futures: Vec<_> = texts
+        .chunks(24)
+        .map(|chunk| {
+            let chunk = chunk.to_vec();
+            let client = client.clone();
+            let target = target_owned.clone();
+            async move { clients5_translate_chunk(client, &target, &chunk).await }
+        })
+        .collect();
+    let results: Vec<Option<Vec<String>>> = futures_util::stream::iter(futures)
+        .buffered(4)
+        .collect()
+        .await;
+    let mut out: Vec<String> = texts.to_vec();
+    let mut any_success = false;
+    for (chunk_idx, result) in results.into_iter().enumerate() {
+        let start = chunk_idx * 24;
+        match result {
+            Some(translated) => {
+                any_success = true;
+                for (offset, text) in translated.iter().enumerate() {
+                    out[start + offset] = text.clone();
+                }
+            }
+            None => {
+                let end = usize::min(start + 24, texts.len());
+                if let Some(gtx) = google_translate_batch(state, target, &texts[start..end]).await {
+                    any_success = true;
+                    for (offset, text) in gtx.iter().enumerate() {
+                        out[start + offset] = text.clone();
+                    }
+                }
+            }
+        }
     }
-    Some(out)
+    if any_success { Some(out) } else { None }
 }
 
 /// Google's gtx endpoint accepts a `\n`-joined batch and answers with one
@@ -3204,8 +3342,9 @@ async fn google_translate_batch(
     let json = google_translate_request(state, target, &joined).await?;
     let segs = json.get(0)?.as_array()?;
     if segs.len() != texts.len() {
-        // Misaligned: ask line by line instead.
-        let mut out = Vec::with_capacity(texts.len());
+        // Misaligned: ask line by line instead, with a bounded fan-out and
+        // per-attempt timeouts. A line that still fails keeps its original
+        // text instead of failing (and discarding) the whole batch.
         let target = target.to_string();
         let client = http_client(state);
         let tasks: Vec<_> = texts
@@ -3215,11 +3354,11 @@ async fn google_translate_batch(
                 let client = client.clone();
                 let target = target.clone();
                 async move {
-                    // Each line rotates through the mirrors too.
-                    for host in GOOGLE_TRANSLATE_HOSTS {
-                        match google_translate_one(client.clone(), host, target.clone(), text.clone()).await {
-                            Some(translated) => return Some(translated),
-                            None => continue,
+                    // Each line rotates through the first few mirrors too.
+                    for host in GOOGLE_TRANSLATE_HOSTS.iter().take(GOOGLE_BATCH_HOST_ATTEMPTS) {
+                        let attempt = google_translate_one(client.clone(), host, target.clone(), text.clone());
+                        if let Ok(Some(translated)) = tokio::time::timeout(Duration::from_secs(GOOGLE_ATTEMPT_TIMEOUT_SECS), attempt).await {
+                            return Some(translated);
                         }
                     }
                     // Last resort per line: MyMemory.
@@ -3227,13 +3366,16 @@ async fn google_translate_batch(
                 }
             })
             .collect();
-        for translated in futures_util::stream::iter(tasks)
-            .buffered(16)
-            .collect::<Vec<_>>()
-            .await
-        {
-            out.push(translated?);
-        }
+        let fanout = futures_util::stream::iter(tasks).buffered(8).collect::<Vec<_>>();
+        let results = match tokio::time::timeout(Duration::from_secs(20), fanout).await {
+            Ok(results) => results,
+            Err(_) => return None,
+        };
+        let out: Vec<String> = texts
+            .iter()
+            .zip(results.iter())
+            .map(|(original, translated)| translated.clone().unwrap_or_else(|| original.clone()))
+            .collect();
         return Some(out);
     }
     Some(
@@ -3241,6 +3383,48 @@ async fn google_translate_batch(
             .map(|seg| seg.get(0).and_then(|v| v.as_str()).unwrap_or("").trim_end_matches('\n').to_string())
             .collect(),
     )
+}
+
+/// In-memory translation cache shared by every i18n-batch caller (lyrics and
+/// UI strings), keyed by target language + source text. Bounded like the
+/// other static caches in this file: stale entries drop first, then oldest.
+static I18N_CACHE: OnceLock<StdMutex<HashMap<String, (Instant, String)>>> = OnceLock::new();
+
+const I18N_CACHE_CAP: usize = 4096;
+const I18N_CACHE_TTL_SECS: u64 = 24 * 60 * 60;
+
+fn i18n_cache_key(target: &str, text: &str) -> String {
+    format!("{target}\u{1f}{text}")
+}
+
+fn i18n_cache_get(key: &str) -> Option<String> {
+    let cache = I18N_CACHE.get_or_init(|| StdMutex::new(HashMap::new()));
+    let mut guard = cache.lock().ok()?;
+    match guard.get(key) {
+        Some((at, value)) if at.elapsed() < Duration::from_secs(I18N_CACHE_TTL_SECS) => Some(value.clone()),
+        Some(_) => {
+            guard.remove(key);
+            None
+        }
+        None => None,
+    }
+}
+
+fn i18n_cache_put(key: String, value: String) {
+    let cache = I18N_CACHE.get_or_init(|| StdMutex::new(HashMap::new()));
+    let mut guard = match cache.lock() {
+        Ok(guard) => guard,
+        Err(_) => return,
+    };
+    if guard.len() >= I18N_CACHE_CAP {
+        guard.retain(|_, (at, _)| at.elapsed() < Duration::from_secs(I18N_CACHE_TTL_SECS));
+        if guard.len() >= I18N_CACHE_CAP {
+            if let Some(oldest_key) = guard.iter().min_by_key(|(_, (at, _))| *at).map(|(k, _)| k.clone()) {
+                guard.remove(&oldest_key);
+            }
+        }
+    }
+    guard.insert(key, (Instant::now(), value));
 }
 
 async fn i18n_batch(State(state): State<Shared>, Json(body): Json<Value>) -> Response {
@@ -3269,79 +3453,127 @@ async fn i18n_batch(State(state): State<Shared>, Json(body): Json<Value>) -> Res
         .trim()
         .to_string();
 
-    // 1) DeepL, when the user supplied a key. Free keys (…:fx) hit the free tier.
-    if !api_key.is_empty() {
-        let url = if api_key.ends_with(":fx") {
-            "https://api-free.deepl.com/v2/translate"
-        } else {
-            "https://api.deepl.com/v2/translate"
-        };
-        let mut params: Vec<(String, String)> = texts.iter().map(|t| ("text".to_string(), t.clone())).collect();
-        params.push(("target_lang".to_string(), deepl_code(&target)));
-        params.push(("source_lang".to_string(), "EN".to_string()));
-        let client = http_client(&state);
-        match client
-            .post(url)
-            .header("Authorization", format!("DeepL-Auth-Key {api_key}"))
-            .form(&params)
-            .send()
-            .await
-        {
-            Ok(resp) => match resp.json::<Value>().await {
-                Ok(json) => {
-                    if let Some(arr) = json.get("translations").and_then(|v| v.as_array()) {
-                        let out: Vec<String> = arr
-                            .iter()
-                            .filter_map(|t| t.get("text").and_then(|v| v.as_str()).map(str::to_string))
-                            .collect();
-                        if out.len() == texts.len() {
-                            return json_ok(json!({ "success": true, "translations": out }));
+    // Every provider below translates FROM English, so an English (or
+    // missing) target is the identity — answer without any network calls.
+    let target_base = target.split(['-', '_']).next().unwrap_or("");
+    if target_base.is_empty() || target_base.eq_ignore_ascii_case("en") {
+        return json_ok(json!({ "success": true, "translations": texts }));
+    }
+
+    // Blank lines pass through untouched (they also keep the joined gtx
+    // batch aligned — an empty line has no segment to align to), cached
+    // lines are served from memory, and each distinct missing line is
+    // queued for the providers exactly once (song choruses repeat a lot).
+    let mut translations: Vec<String> = texts.clone();
+    let mut pending: Vec<String> = Vec::new();
+    let mut pending_index: HashMap<String, usize> = HashMap::new();
+    for (idx, text) in texts.iter().enumerate() {
+        if text.trim().is_empty() {
+            continue;
+        }
+        if let Some(cached) = i18n_cache_get(&i18n_cache_key(&target, text)) {
+            translations[idx] = cached;
+        } else if !pending_index.contains_key(text) {
+            pending_index.insert(text.clone(), pending.len());
+            pending.push(text.clone());
+        }
+    }
+    if pending.is_empty() {
+        return json_ok(json!({ "success": true, "translations": translations }));
+    }
+
+    let translated_pending: Vec<String> = 'chain: {
+        // 1) DeepL, when the user supplied a key. Free keys (…:fx) hit the free tier.
+        if !api_key.is_empty() {
+            let url = if api_key.ends_with(":fx") {
+                "https://api-free.deepl.com/v2/translate"
+            } else {
+                "https://api.deepl.com/v2/translate"
+            };
+            let mut params: Vec<(String, String)> = pending.iter().map(|t| ("text".to_string(), t.clone())).collect();
+            params.push(("target_lang".to_string(), deepl_code(&target)));
+            params.push(("source_lang".to_string(), "EN".to_string()));
+            let client = http_client(&state);
+            match client
+                .post(url)
+                .header("Authorization", format!("DeepL-Auth-Key {api_key}"))
+                .form(&params)
+                .send()
+                .await
+            {
+                Ok(resp) => match resp.json::<Value>().await {
+                    Ok(json) => {
+                        if let Some(arr) = json.get("translations").and_then(|v| v.as_array()) {
+                            let out: Vec<String> = arr
+                                .iter()
+                                .filter_map(|t| t.get("text").and_then(|v| v.as_str()).map(str::to_string))
+                                .collect();
+                            if out.len() == pending.len() {
+                                break 'chain out;
+                            }
                         }
                     }
-                }
+                    Err(_) => {}
+                },
                 Err(_) => {}
-            },
-            Err(_) => {}
+            }
+            // DeepL failed or misaligned; fall through to Google.
         }
-        // DeepL failed or misaligned; fall through to Google.
-    }
 
-    // 2) Google's Chrome dictionary endpoint. It takes a batch of `q`
-    // parameters and keeps working when gtx throttles the client IP.
-    if let Some(translations) = clients5_translate_batch(http_client(&state), &target, &texts).await {
-        return json_ok(json!({ "success": true, "translations": translations }));
-    }
-
-    // 3) Google gtx (works when quota isn't throttled).
-    if let Some(translations) = google_translate_batch(&state, &target, &texts).await {
-        return json_ok(json!({ "success": true, "translations": translations }));
-    }
-
-    // 4) Last resort: MyMemory per line. Slow (roundtrip per string) but works
-    // even when Google refuses the IP.
-    let client = http_client(&state);
-    let target = target.clone();
-    let tasks: Vec<_> = texts
-        .iter()
-        .map(|text| {
-            let text = text.clone();
-            let client = client.clone();
-            let target = target.clone();
-            async move { mymemory_translate(client, target, text).await }
-        })
-        .collect();
-    let mut out: Vec<String> = Vec::with_capacity(texts.len());
-    for translated in futures_util::stream::iter(tasks)
-        .buffered(8)
-        .collect::<Vec<_>>()
+        // 2) Google's Chrome dictionary endpoint. It takes a batch of q
+        // parameters and keeps working when gtx throttles the client IP.
+        // Capped overall so a hanging endpoint cannot stall the chain.
+        if let Ok(Some(translated)) = tokio::time::timeout(
+            Duration::from_secs(20),
+            clients5_translate_batch(&state, &target, &pending),
+        )
         .await
-    {
-        match translated {
-            Some(text) => out.push(text),
-            None => return json_ok(json!({ "success": false, "error": "Translation failed" })),
+        {
+            break 'chain translated;
+        }
+
+        // 3) Google gtx (works when quota isn't throttled).
+        if let Some(translated) = google_translate_batch(&state, &target, &pending).await {
+            break 'chain translated;
+        }
+
+        // 4) Last resort: MyMemory per line. Failures degrade to the
+        // original line instead of failing the whole batch after waiting
+        // on every provider's timeouts in sequence.
+        let client = http_client(&state);
+        let target = target.clone();
+        let tasks: Vec<_> = pending
+            .iter()
+            .map(|text| {
+                let text = text.clone();
+                let client = client.clone();
+                let target = target.clone();
+                async move { mymemory_translate(client, target, text).await }
+            })
+            .collect();
+        let fanout = futures_util::stream::iter(tasks).buffered(8).collect::<Vec<_>>();
+        match tokio::time::timeout(Duration::from_secs(25), fanout).await {
+            Ok(results) => pending
+                .iter()
+                .zip(results.iter())
+                .map(|(original, translated)| translated.clone().unwrap_or_else(|| original.clone()))
+                .collect(),
+            Err(_) => pending.clone(),
+        }
+    };
+
+    for (idx, text) in pending.iter().enumerate() {
+        i18n_cache_put(i18n_cache_key(&target, text), translated_pending[idx].clone());
+    }
+    for (idx, text) in texts.iter().enumerate() {
+        if text.trim().is_empty() {
+            continue;
+        }
+        if let Some(&pending_idx) = pending_index.get(text) {
+            translations[idx] = translated_pending[pending_idx].clone();
         }
     }
-    json_ok(json!({ "success": true, "translations": out }))
+    json_ok(json!({ "success": true, "translations": translations }))
 }
 
 // ------------------------------------------------------------------ stubs

@@ -347,7 +347,7 @@ fn rotate_log_file(path: &PathBuf) {
     if size < LOG_MAX_BYTES {
         return;
     }
-    // riff-rust.log.2 -> .3, .1 -> .2, base -> .1. Windows rename fails when the
+    // riffcore.log.2 -> .3, .1 -> .2, base -> .1. Windows rename fails when the
     // destination exists, so remove it first.
     for index in (1..LOG_FILES).rev() {
         let from = PathBuf::from(format!("{}.{index}", path.to_string_lossy()));
@@ -379,7 +379,7 @@ pub fn log_line(level: &str, message: &str) {
     let _guard = LOG_LOCK.lock().unwrap_or_else(|poisoned| poisoned.into_inner());
     let dir = logs_dir();
     let _ = fs::create_dir_all(&dir);
-    let path = dir.join("riff-rust.log");
+    let path = dir.join("riffcore.log");
     rotate_log_file(&path);
     let stamp = std::time::SystemTime::now()
         .duration_since(std::time::UNIX_EPOCH)

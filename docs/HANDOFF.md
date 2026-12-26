@@ -2,6 +2,14 @@
 
 Read this first. Then `PORTING.md` for the feature-by-feature porting status.
 
+**2026-12-04 — v0.1.34 transplanted upstream v0.8.1's renderer wholesale.** `src/renderer` is
+now upstream's modular UI (`modules/*.js`, 953 KB `styles.css`, Solar icon pack, Braccato
+lyrics, marketplace, playlist folders) with Riff Rust's Tauri shim and branding layered on top.
+The old 42k-line monolithic `app.js` is gone; tests now inspect the whole renderer tree via
+`test/renderer-source.js`. Keep the shim contracts in `electron-shim.js` aligned with whatever
+upstream renderer version is installed. The WebView2 always-LOW memory target and working-set
+trim in `lib.rs` are unchanged. CI workflow: `.github/workflows/ci-build.yml`.
+
 **2026-11-18 — v0.1.19 shipped.** Fixes: custom data dir was silently inert (now a fixed-location
 bootstrap pointer `%LOCALAPPDATA%\Riff Rust Boot\data-dir.json`, read memoized at boot; `set_data_dir`
 writes it after the file copy and takes effect next launch); `/api/state`, `/api/save-track-source`,
@@ -188,6 +196,31 @@ Release process used for v0.1.x: bump `version` in `package.json`, `src-tauri/Ca
      and 60 fps. LOW keeps audio/scripts running; it only trims caches. Do not "fix" it to NORMAL.
 29. `track-sources.json` caps at 5000 entries; `defaults-saved.json` (512 KB / 2000 keys) and the
      track-sources merge are tolerant of a corrupt file and never throw.
+30. Recap/Streak data comes ONLY from `riff_recap_log` (written by
+     `finalizeRecapSession` in `modules/audio.js` at ended/crossfade/track-switch/
+     beforeunload flush points, once per play session). `devsize_history` is
+     play-start intent with no listened-seconds — never feed it to recap-core
+     (returns ~0 plays) and never backfill it. `riff-wiring.js` mounts the UIs
+     with an explicit `historyProvider`; recap-ui's built-in fallback prefers
+     `state.playHistory`, which is wrong for the cores. Clear-history also
+     clears the recap log.
+31. Queue identity: `queue-core.js` must be loaded before `modules/audio.js`
+     (index.html script array) or all dedupe/rank calls silently no-op.
+     `playTrack` never overwrites `track.id` with a resolved YouTube id (use
+     `resolvedYtId`); sequential `playNext` stops at queue end (no wrap) —
+     repeat-one is `state.isRepeat` only. Failed-track entries are cleared on
+     successful playback, not at attempt time.
+32. Discord RPC (v0.1.37+) is Transport-based: Windows named pipes or unix
+     sockets (`$XDG_RUNTIME_DIR`/`$TMPDIR`/`/tmp` × `discord-ipc-0..9`).
+     HANDOFF #23/#24 above describe the pre-v0.1.37 design and are superseded:
+     dedup via `last_sent`, `Option<Instant>` backoff (never subtract
+     `Instant::now() - RECONNECT`, it panics near boot), READY timeout 5 s,
+     ERROR falls back once to a thumbnail-less activity. Renderer sends
+     `paused` and `artistInStatus`; backend honors both.
+33. Upstream-UI defaults migration (`riff_upstream_ui_v1` in utils.js) is
+     exact-match only: it rewrites `riff_ui_alpha`/`riff_adv_cover_bg`/
+     `riff_home_order` solely when they still equal the old shipped defaults.
+     Never blanket-reset user settings to fix the UI.
 30. `trim_working_sets()` (main.rs, inline FFI, deliberately NOT windows-sys features — enabling
      them rebuilds the whole dependency graph) empties the working set of this process tree via
      `K32EmptyWorkingSet` on minimize/close-to-tray. Never call it while visible: the page-in

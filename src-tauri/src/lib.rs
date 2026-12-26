@@ -325,6 +325,69 @@ pub(crate) fn trim_working_sets() {
 #[cfg(not(windows))]
 pub(crate) fn trim_working_sets() {}
 
+/// Inline FFI for the topmost guard, kept out of `windows-sys` features for
+/// the same reason as `win_workingset`.
+#[cfg(windows)]
+mod win_zorder {
+    use std::ffi::c_void;
+
+    pub type Hwnd = *mut c_void;
+
+    pub const GWL_EXSTYLE: i32 = -20;
+    pub const WS_EX_TOPMOST: isize = 0x0000_0008;
+    pub const SWP_NOSIZE: u32 = 0x0001;
+    pub const SWP_NOMOVE: u32 = 0x0002;
+    pub const SWP_NOACTIVATE: u32 = 0x0010;
+    pub const SWP_NOOWNERZORDER: u32 = 0x0200;
+    pub const HWND_NOTOPMOST: Hwnd = -2isize as Hwnd;
+
+    #[link(name = "user32")]
+    extern "system" {
+        pub fn GetWindowLongW(hwnd: Hwnd, index: i32) -> i32;
+        pub fn SetWindowPos(
+            hwnd: Hwnd,
+            insert_after: Hwnd,
+            x: i32,
+            y: i32,
+            cx: i32,
+            cy: i32,
+            flags: u32,
+        ) -> i32;
+    }
+}
+
+/// Guarantee the main window is not always-on-top. On Windows a stale
+/// WS_EX_TOPMOST bit (older mini-player builds, or a third-party "always on
+/// top" tool) is cleared with Win32 directly, but only when the bit is set, so
+/// normal z-order and focus are never raised or disturbed.
+pub(crate) fn ensure_not_topmost(window: &tauri::WebviewWindow) {
+    #[cfg(target_os = "windows")]
+    {
+        if let Ok(hwnd) = window.hwnd() {
+            let raw = hwnd.0;
+            unsafe {
+                let style = win_zorder::GetWindowLongW(raw, win_zorder::GWL_EXSTYLE);
+                if (style as isize & win_zorder::WS_EX_TOPMOST) != 0 {
+                    let _ = win_zorder::SetWindowPos(
+                        raw,
+                        win_zorder::HWND_NOTOPMOST,
+                        0,
+                        0,
+                        0,
+                        0,
+                        win_zorder::SWP_NOMOVE
+                            | win_zorder::SWP_NOSIZE
+                                | win_zorder::SWP_NOACTIVATE
+                                | win_zorder::SWP_NOOWNERZORDER,
+                    );
+                }
+            }
+        }
+    }
+    // Keep the toolkit's internal flag in sync too; a no-op when unchanged.
+    let _ = window.set_always_on_top(false);
+}
+
 #[cfg(not(any(target_os = "android", target_os = "ios")))]
 fn add_shortcut_plugin(builder: tauri::Builder<tauri::Wry>) -> tauri::Builder<tauri::Wry> {
     builder.plugin(
@@ -369,7 +432,14 @@ pub fn run() {
     util::log_line("INFO", &format!("first run: {first_run}"));
 
     // Embedded localhost API
-    let listener = std::net::TcpListener::bind("127.0.0.1:0").expect("bind embedded server");
+    let listener = match std::net::TcpListener::bind("127.0.0.1:0") {
+        Ok(listener) => listener,
+        Err(e) => {
+            util::log_line("PANIC", &format!("failed to bind embedded server on 127.0.0.1:0: {e}"));
+            eprintln!("Riffcore failed to start: {e}");
+            std::process::exit(1);
+        }
+    };
     // Tokio's IOCP/mio registration expects the std listener in nonblocking mode.
     let _ = listener.set_nonblocking(true);
     let port = listener.local_addr().map(|a| a.port()).unwrap_or(0);
@@ -403,6 +473,7 @@ pub fn run() {
             commands::window_minimize,
             commands::window_maximize,
             commands::window_close,
+            commands::set_window_transparent,
             commands::set_window_buttons_visible,
             commands::toggle_mini_window,
             commands::set_mini_lyrics,
@@ -453,6 +524,7 @@ pub fn run() {
             commands::storage_get_all,
             commands::storage_save_batch,
             commands::storage_save_sync,
+            commands::storage_save_delta,
             commands::read_cache_file,
             commands::write_cache_file,
             commands::save_playlists_json,
@@ -469,11 +541,13 @@ pub fn run() {
             commands::youtube_playback_status,
             commands::list_themes,
             commands::import_themes,
+            commands::install_theme_raw,
             commands::set_theme_enabled,
             commands::disable_all_themes,
             commands::remove_theme,
             commands::list_plugins,
             commands::import_plugins,
+            commands::install_plugin_raw,
             commands::set_plugin_enabled,
             commands::disable_all_plugins,
             commands::remove_plugin,
@@ -482,7 +556,14 @@ pub fn run() {
         ])
         .setup(move |app| {
             let start_url = if first_run { "welcome.html" } else { "index.html" };
+            #[cfg(any(target_os = "android", target_os = "ios"))]
             let bg = if first_run { tauri::window::Color(141, 94, 242, 255) } else { tauri::window::Color(0, 0, 0, 255) };
+            // Desktop windows are created transparent-capable so the mini
+            // player's rounded capsule can be truly transparent around it, but
+            // the background starts opaque black (the normal look) and only
+            // `toggle_mini_window` clears it while the slim capsule is shown.
+            #[cfg(not(any(target_os = "android", target_os = "ios")))]
+            let bg = tauri::window::Color(0, 0, 0, 255);
             #[cfg(any(target_os = "android", target_os = "ios"))]
             let mobile = true;
             #[cfg(not(any(target_os = "android", target_os = "ios")))]
@@ -496,7 +577,7 @@ pub fn run() {
             // Keep wry's default feature disables explicitly (this flag overrides them).
             #[cfg(any(target_os = "android", target_os = "ios"))]
             let window = tauri::WebviewWindowBuilder::new(app, "main", tauri::WebviewUrl::App(start_url.into()))
-                .title("Riff Rust")
+                .title("Riffcore")
                 .visible(true)
                 .background_color(bg)
                 .initialization_script(&boot)
@@ -505,11 +586,12 @@ pub fn run() {
             #[cfg(target_os = "windows")]
             let window = tauri::WebviewWindowBuilder::new(app, "main", tauri::WebviewUrl::App(start_url.into()))
                 .additional_browser_args("--renderer-process-limit=1 --disable-gpu-rasterization --disable-features=msWebOOUI,msPdfOOUI,msSmartScreenProtection --disable-background-networking --disable-component-update --disable-domain-reliability --no-pings --js-flags=--expose-gc")
-                .title("Riff Rust")
+                .title("Riffcore")
                 .inner_size(win_w, win_h)
                 .position(win_x, win_y)
                 .min_inner_size(800.0, 540.0)
                 .decorations(false)
+                .transparent(true)
                 .resizable(true)
                 .visible(false)
                 .maximized(win_maximized)
@@ -518,6 +600,7 @@ pub fn run() {
                 .on_page_load(|window, payload| {
                     if payload.event() == PageLoadEvent::Finished {
                         let _ = window.show();
+                        ensure_not_topmost(&window);
                     }
                 })
                 .build()?;
@@ -547,6 +630,10 @@ pub fn run() {
             // while 0.1.17/0.1.18 shipped always-LOW at ~99-115 MB. LOW keeps
             // caches trimmed; scripts keep running so audio is unaffected.
             set_webview_memory_level(&window);
+            // Never topmost: the app is a normal desktop window in every mode,
+            // including mini player. A stale WS_EX_TOPMOST flag from an older
+            // build or a third-party pin is stripped at startup.
+            ensure_not_topmost(&window);
 
             // If the page never finishes loading, do not leave an invisible app running.
             #[cfg(not(any(target_os = "android", target_os = "ios")))]
@@ -554,8 +641,9 @@ pub fn run() {
             let fallback = window.clone();
             std::thread::spawn(move || {
                 std::thread::sleep(Duration::from_secs(3));
-                if fallback.is_visible().map(|visible| !visible).unwrap_or(false) {
+                if fallback.is_visible().map(|visible| !visible).unwrap_or(true) {
                     let _ = fallback.show();
+                    ensure_not_topmost(&fallback);
                 }
             });
             }
@@ -565,12 +653,30 @@ pub fn run() {
             #[cfg(desktop)]
             {
                 let icon = tauri::image::Image::new_owned(include_bytes!("../icons/tray-32x32.rgba").to_vec(), 32, 32);
-                let show_i = tauri::menu::MenuItem::with_id(app, "show", "Show Riff Rust", true, None::<&str>)?;
-                let quit_i = tauri::menu::MenuItem::with_id(app, "quit", "Quit Riff Rust", true, None::<&str>)?;
-                let menu = tauri::menu::Menu::with_items(app, &[&show_i, &quit_i])?;
+                let show_i = match tauri::menu::MenuItem::with_id(app, "show", "Show Riffcore", true, None::<&str>) {
+                    Ok(item) => item,
+                    Err(e) => {
+                        util::log_line("WARN", &format!("tray menu unavailable, continuing without tray: {e}"));
+                        return Ok(());
+                    }
+                };
+                let quit_i = match tauri::menu::MenuItem::with_id(app, "quit", "Quit Riffcore", true, None::<&str>) {
+                    Ok(item) => item,
+                    Err(e) => {
+                        util::log_line("WARN", &format!("tray menu unavailable, continuing without tray: {e}"));
+                        return Ok(());
+                    }
+                };
+                let menu = match tauri::menu::Menu::with_items(app, &[&show_i, &quit_i]) {
+                    Ok(menu) => menu,
+                    Err(e) => {
+                        util::log_line("WARN", &format!("tray menu unavailable, continuing without tray: {e}"));
+                        return Ok(());
+                    }
+                };
                 let _ = tauri::tray::TrayIconBuilder::new()
                     .icon(icon)
-                    .tooltip("Riff Rust")
+                    .tooltip("Riffcore")
                     .menu(&menu)
                     .on_menu_event(|app, event| {
                         match event.id().as_ref() {
@@ -578,6 +684,7 @@ pub fn run() {
                                 if let Some(window) = app.get_webview_window("main") {
                                     let _ = window.show();
                                     let _ = window.set_focus();
+                                    ensure_not_topmost(&window);
                                     set_webview_memory_level(&window);
                                     let state = app.state::<Shared>();
                                     if state.set_window_visible(true) {
@@ -613,6 +720,7 @@ pub fn run() {
                 let state = window.state::<Shared>();
                 let minimized = window.is_minimized().unwrap_or(false);
                 if let Some(webview) = window.app_handle().get_webview_window("main") {
+                    ensure_not_topmost(&webview);
                     set_webview_memory_level(&webview);
                 }
                 if minimized {
@@ -656,6 +764,7 @@ pub fn run() {
             }
             tauri::WindowEvent::Focused(_focused) => {
                 if let Some(webview) = window.app_handle().get_webview_window("main") {
+                    ensure_not_topmost(&webview);
                     set_webview_memory_level(&webview);
                 }
             }
@@ -674,7 +783,8 @@ pub fn run() {
             });
         }
         Err(e) => {
-            eprintln!("Riff Rust failed to start: {e}");
+            util::log_line("PANIC", &format!("Riffcore failed to start: {e}"));
+            eprintln!("Riffcore failed to start: {e}");
             std::process::exit(1);
         }
     }

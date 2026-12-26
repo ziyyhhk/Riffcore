@@ -1,4 +1,4 @@
-// Riff Rust bridge: replaces Electron's preload (window.electronAPI) with
+// Riffcore bridge: replaces Electron's preload (window.electronAPI) with
 // Tauri IPC + the embedded localhost API. Loaded before app.js.
 // Boot payload (token, port, storage snapshot) is injected by the Rust side
 // via initialization_script at page load.
@@ -9,6 +9,18 @@
     ? tauri.core.invoke.bind(tauri.core)
     : () => Promise.resolve(null);
   const eventApi = tauri.event || {};
+
+  // WebView2 builds on some Windows machines predate AbortSignal.timeout().
+  // Upstream v0.8.1 uses it for /api/top-chart, lyrics and stream retries;
+  // without this shim those fetches throw immediately and the UI shows
+  // "Could not load chart" even though the backend returns a full chart.
+  if (typeof AbortSignal !== 'undefined' && typeof AbortSignal.timeout !== 'function') {
+    AbortSignal.timeout = function (ms) {
+      const controller = new AbortController();
+      setTimeout(() => controller.abort(), Number(ms) || 0);
+      return controller.signal;
+    };
+  }
 
   const ua = navigator.userAgent || '';
   const isWin = ua.includes('Windows');
@@ -131,10 +143,10 @@
       const items = await invoke('local_file_metadata', { paths: files });
       return (items || []).map(it => {
         if (it && it.coverPath) {
-          it.cover = convertFileSrc(it.coverPath);
-          it.thumbnail = convertFileSrc(it.coverPath);
+          it.cover = tauri.core.convertFileSrc(it.coverPath);
+          it.thumbnail = tauri.core.convertFileSrc(it.coverPath);
         }
-        if (it && it.path) it.url = convertFileSrc(it.path);
+        if (it && it.path) it.url = tauri.core.convertFileSrc(it.path);
         return it;
       });
     },
@@ -145,10 +157,10 @@
       const items = await invoke('local_file_metadata', { paths: [dir] });
       return (items || []).map(it => {
         if (it && it.coverPath) {
-          it.cover = convertFileSrc(it.coverPath);
-          it.thumbnail = convertFileSrc(it.coverPath);
+          it.cover = tauri.core.convertFileSrc(it.coverPath);
+          it.thumbnail = tauri.core.convertFileSrc(it.coverPath);
         }
-        if (it && it.path) it.url = convertFileSrc(it.path);
+        if (it && it.path) it.url = tauri.core.convertFileSrc(it.path);
         return it;
       });
     },
@@ -171,6 +183,7 @@
 
     // --- mini player ---
     toggleMiniWindow: () => invoke('toggle_mini_window'),
+    setWindowTransparent: (transparent) => invoke('set_window_transparent', { transparent: !!transparent }),
     setMiniLyrics: (enabled) => invoke('set_mini_lyrics', { enabled }),
 
     // --- discord rich presence ---
@@ -289,11 +302,56 @@
 
     // --- storage (synchronous, served from the boot snapshot) ---
     storageInitSync: () => boot.storage || {},
-    storageSaveSync: (data) => { invoke('storage_save_batch', { data }); },
-    storageSaveBatch: (data) => { invoke('storage_save_batch', { data }); },
+    // Return the invoke promise: fire-and-forget here meant quit/logout
+    // flushes raced process exit and could lose the last storage.json write
+    // (e.g. a playlist addition) silently.
+    storageSaveSync: (data) => invoke('storage_save_batch', { data }),
+    storageSaveBatch: (data) => invoke('storage_save_batch', { data }),
+    // Incremental save: `entries` maps key -> raw string value, or null for a
+    // removed key. Rust applies it to its shadow map and rewrites storage.json.
+    storageSaveDelta: (entries) => invoke('storage_save_delta', { entries }),
 
     // --- web cache ---
     readCacheFile: () => invoke('read_cache_file'),
     writeCacheFile: (data) => invoke('write_cache_file', { data }),
+
+    // --- upstream v0.8.1 contracts ---
+    // The boot snapshot already contains the legacy storage.json contents.
+    readLegacyStorageJson: () => Promise.resolve(boot.storage || {}),
+    getCacheLimit: () => Promise.resolve({
+      limitGb: Number(localStorage.getItem('riff_cache_limit_gb')) || 5
+    }),
+    setCacheLimit: (gb) => {
+      try { localStorage.setItem('riff_cache_limit_gb', String(gb)); } catch (_) {}
+      return Promise.resolve({ limitGb: gb });
+    },
+    mktFetch: async (url) => {
+      try {
+        const res = await fetch(url);
+        return { ok: res.ok, status: res.status, text: await res.text() };
+      } catch (_) {
+        return { ok: false, status: 0, text: '' };
+      }
+    },
+    installThemeRaw: (payload) => invoke('install_theme_raw', { payload }),
+    installPluginRaw: (payload) => invoke('install_plugin_raw', { payload }),
+    // Braccato parsing runs in the renderer; the old IPC contract is not available.
+    parseBraccatoLyrics: () => Promise.resolve({ success: false }),
+    // LAN sync is an Electron-main feature upstream. Keep the shape so the UI
+    // renders, but report honestly that the Rust build has no sync daemon.
+    lanSync: {
+      updatePlaybackState: () => {},
+      handoffToDevice: () => Promise.resolve({ ok: false, error: 'LAN sync unavailable in Riffcore' }),
+      pullFromDevice: () => Promise.resolve({ ok: false, error: 'LAN sync unavailable in Riffcore' }),
+      scanDevices: () => Promise.resolve({ localIp: '', port: 48321, devices: [] }),
+      connectIp: () => Promise.resolve({ ok: false, error: 'LAN sync unavailable in Riffcore' }),
+      mergeWithDevice: () => Promise.resolve({ ok: false, error: 'LAN sync unavailable in Riffcore' }),
+      onStateRequest: () => {},
+      replyState: () => {},
+      onRemoteHandoff: () => {},
+      onMergeRequest: () => {},
+      replyMerge: () => {},
+      getInfo: () => Promise.resolve({ ip: '', port: 48321, devices: [] })
+    }
   };
 })();

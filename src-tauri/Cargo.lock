@@ -3023,8 +3023,8 @@ dependencies = [
 ]
 
 [[package]]
-name = "riff-rust"
-version = "0.1.33"
+name = "riffcore"
+version = "0.1.39"
 dependencies = [
  "axum",
  "futures-util",

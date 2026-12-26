@@ -5,6 +5,57 @@ Riff Rust is a from-scratch Rust/Tauri rebuild of [Riff](https://github.com/root
 served by the OS webview (WebView2 on Windows) instead of a bundled Chromium.
 The Electron main process and Node server were replaced with Rust.
 
+**2026-12-04 follow-up (root cause of search/chart/playback failures):** the modular
+renderer never received the embedded API port before its first requests, so search,
+Top Chart and playback hit the dead fallback port 38472. `state.serverPort` is now
+seeded synchronously from `window.__RIFF_BOOT__.port` in `modules/state.js` and
+`modules/ui.js`, with a boot-port log line. The Windows/iOS/Android app icons were
+regenerated from `assets/riff-rust-logo.png`. Visible copy now says "Riff Rust"
+and the support card says "Support the original Creator".
+
+**2026-12-04 — v0.1.34: upstream v0.8.1 renderer transplant.** The full upstream renderer
+(`index.html`, `styles.css`, `app.js`, `modules/**`, `defaults.json`, new cover assets) now
+replaces the older custom renderer. The Tauri seam (`electron-shim.js`) gained the new v0.8.1
+contracts (`readLegacyStorageJson`, cache-limit, marketplace fetch, raw theme/plugin install,
+Braccato parse fallback and a no-op LAN-sync shape); the two marketplace install commands are
+implemented in Rust. Braccato's prebuilt `dist` is vendored into `web/vendor/braccato` by
+`scripts/assemble.mjs`. Local Material Symbols fonts and a bounded `HomeCache` were carried
+over. Previously reverted upstream search tokenization and 11-mode track sorting remain.
+Desktop features that require Electron main (LAN sync, Braccato IPC parsing) are honest stubs.
+CI: `.github/workflows/ci-build.yml` builds the NSIS installer on pushes/PRs.
+
+**2026-12-13 — v0.1.37: upstream v0.8.2 parity pass (Recap, Streak, queue fixes, multiplatform CI).**
+Monthly + Yearly Recap ported from upstream v0.8.2: `riff_recap_log` recorder in
+`modules/audio.js` (one entry per play session at existing track-stats flush points,
+≥15 s gate, 400-day/10k prune) feeding `recap-core.js` (monthly/yearly aggregation) and
+`recap-ui.js` (upstream banner copy + Later/Watch overlay), gated upstream-style
+(Dec → yearly, Jan 1–10 → last year, days 1–5 → previous month) via `riff-wiring.js`,
+with upstream `riff_recap_seen_*` keys written on dismiss. List overlay replaces
+upstream's remote slide story (conscious divergence; all stats are local).
+New: daily listening streak (`streak-core.js`/`streak-ui.js`) — one full song
+(≥90% listened, ≥30 s track) per day keeps it alive; missed day = dead/grey, next
+full song revives at 1. Chip sits above "Jump back in".
+Queue bug fixes: `queue-core.js` now loaded and applied (dedupe in `playTrack` fresh
+queues + user queue, Jump-back-in variant/current exclusion), sequential playback
+stops at queue end instead of wrapping, autoplay sends `anchor`+history and ranks
+candidates by vibe (no same-artist prepend), `/api/vibe` keeps mix rank bonus with
+deterministic tie-breaks, genre conflicts dropped, seed ids validated, history in
+cache key; `best_search_hit` requires a title match; `track.id` no longer overwritten
+by resolved ids; failed-track entries clear only on successful playback.
+UI parity: fresh-install defaults now match upstream's solid look (opaque panels,
+no cover-bg, expanded sidebar, Top chart in home order + customizer), with an
+exact-match one-time migration for existing users (`riff_upstream_ui_v1`);
+`riff_custom_bg_enabled` is honored. Discord RPC: unix-socket transport
+(`$XDG_RUNTIME_DIR`/`$TMPDIR`/`/tmp`), dedup, honest backoff, ERROR thumbnail-less
+fallback, `artistInStatus`, payload sanitizing, `paused` presence.
+Builds: `.github/workflows/release-multiplatform.yml` builds Windows
+(NSIS/MSI), macOS (DMG/app, ARM+Intel) and Linux (deb/AppImage) on tags/manual
+dispatch; macOS signing is secret-gated (unsigned/ad-hoc otherwise).
+Startup hardening: window-show fallback shows unconditionally, tray failure no
+longer aborts startup, bind/start failures are logged to the app log.
+Known gaps unchanged: LAN-sync daemon, `/api/track-credits` (fallback credits),
+`/api/community-playlists`, macOS ffmpeg source, in-app updater is Windows-only.
+
 ## Status legend
 
 - ✅ Ported and working
@@ -24,6 +75,24 @@ The Electron main process and Node server were replaced with Rust.
 ## What works today (v0.1.19)
 
 - ✅ Same UI (styles.css, index.html, app.js, themes, assets)
+- ✅ Non-blocking stream resolution (fast-play fix): `/api/stream-info` returns the
+  resolved proxy URL immediately and warms `tracks/<id>.mp3` in a background thread,
+  matching upstream v0.8.1's `sendStreamResponse`. Previously the request waited for
+  a whole-track ranged download + ffmpeg transcode before the renderer could call
+  `play()`, which made first plays of uncached songs hang for many seconds. The
+  renderer's existing decode-failure retry (`forceYtDlp=1`) still joins the in-flight
+  cache job and gets a guaranteed local MP3 where WebView2 cannot decode AAC.
+  The single-flight cache join is capped at 15 s (was 60 s). Regression tripwires
+  added to `test/playback-fixes.test.js`.
+- ✅ Upstream v0.8.1 cover art: the new Liked Songs and Local Files covers are
+  bundled (`assets/liked.png`, `assets/local.png`) and used via `--liked-cover-img`
+  / `--local-cover-img` variables so themes can still override them.
+- ✅ Upstream v0.8.1 search/sort port: `src/renderer/search-text.js` (`normalizeSearch` with
+  NFKD/diacritic/Arabic folding, `tokenizeSearch`) and 11 sort modes in `track-sort.js`
+  (title/album/plays/duration on top of the 3 existing ones), plus the upstream regression
+  tests. The earlier attempt (`7fc5394`) was reverted the same day; re-applied on the
+  `port/upstream-v081` branch and verified with `npm run assemble` + `npm test` (32/32 pass).
+  This is a behavioral port into the custom UI, **not** a v0.8.1 renderer replacement.
 - ✅ First-run onboarding wizard — identical flow to upstream (language → look → make it yours → launcher → connect), shown only when `.rifftutorial` is absent (same existence-only marker as upstream)
 - ✅ "Start Menu shortcut" launcher integration on Windows (creates a real `.lnk`)
 - ✅ Frameless window, tray icon (Show / Quit), close-to-tray
@@ -67,7 +136,9 @@ The Electron main process and Node server were replaced with Rust.
   persisted on resize/move/maximize/fullscreen/close (400 ms throttled).
 - ✅ Window visibility events (`window-visibility`) on minimize/restore/hide/show, so the renderer
   can pause visualizers/background video while hidden.
-- ✅ Shared pooled HTTP client (connection reuse, gzip) and bounded TTL caches for search/stream URLs
+- ✅ Shared pooled HTTP client (connection reuse, gzip) and bounded TTL caches for search/stream URLs.
+  Renderer caches are bounded too: `HomeCache.store` evicts to 120 entries and
+  `playlistRecsCache` to 40, so long sessions no longer grow the heap without limit.
 - ✅ Direct inner-API audio resolution (v0.1.7 src-tauri/src/ytm_player.rs): /api/stream-info tries YouTube /youtubei/v1/player first (IOS + ANDROID_MUSIC, visitorData hot-swap) before falling back to yt-dlp; cold track resolves run 0.3-1.5s vs ~8s before. Also "Riff Library" hybrid search (platform=rifflibrary): single ranked list combining YouTube Music + SoundCloud interleaved 2:1; /api/stream-info returns streamUrl/proxyUrl upstream shape, audio plays through loopback /api/audio-proxy.
 - ✅ MP3-first caching (v0.1.8): the background cache now downloads or **re-encodes** every stream to `tracks/<id>.mp3` (mp3 CDN links are stored byte-for-byte, everything else goes through ffmpeg). Unplayable cache files (.m4a/.webm) already on disk are transcoded to mp3 on the next play and then deleted. MP3/WAV/FLAC are probed before anything else everywhere, so repeat plays are local-file instant and survive machines without AAC/Opus decoders (this Windows build cannot decode YouTube's streams at all; WebView2 reports code=4).
 - ✅ Renderer decode-failure recovery (v0.1.8): the renderer's automatic second retry carries `forceYtDlp=1`, which Riff Rust now honours: /api/stream-info resolves with the inner API, transcodes to a local MP3 in a blocking task, and returns a `/api/local-track` URL. The player gets a file it can decode on the first retry, with no user action. Falls back to the old yt-dlp-then-proxy flow only if ffmpeg or the resolver fails.

@@ -739,8 +739,12 @@ pub async fn vibe(state: &Shared, body: &Value) -> Value {
         .get("avoid")
         .map(|v| format!("{:x}", simple_hash(&v.to_string())))
         .unwrap_or_else(|| "none".to_string());
+    let history_fingerprint = body
+        .get("history")
+        .map(|v| format!("{:x}", simple_hash(&v.to_string())))
+        .unwrap_or_else(|| "none".to_string());
     let cache_key = format!(
-        "disc:vibe:{}:{}:{}",
+        "disc:vibe:{}:{}:{}:{}",
         simple_hash(&format!(
             "{anchor_key}|{}|{}",
             body.get("mode").and_then(|v| v.as_str()).unwrap_or("foryou"),
@@ -750,6 +754,7 @@ pub async fn vibe(state: &Shared, body: &Value) -> Value {
                 .unwrap_or_else(|| "empty".to_string())
         )),
         avoid_fingerprint,
+        history_fingerprint,
         body.get("limit").and_then(|v| v.as_u64()).unwrap_or(10)
     );
     if !refresh {
@@ -971,7 +976,13 @@ pub async fn vibe(state: &Shared, body: &Value) -> Value {
     let seed_ids: Vec<(String, f64)> = futures_util::future::join_all(seed_futures)
         .await
         .into_iter()
-        .filter_map(|(id, weight)| id.map(|id| (id, weight)))
+        .filter_map(|(id, weight)| {
+            id.filter(|s| {
+                s.len() == 11
+                    && s.chars().all(|c| c.is_ascii_alphanumeric() || c == '-' || c == '_')
+            })
+            .map(|id| (id, weight))
+        })
         .collect();
 
     let mut candidates: Vec<(Value, f64)> = Vec::new();
@@ -984,8 +995,8 @@ pub async fn vibe(state: &Shared, body: &Value) -> Value {
         })
         .collect();
     for ((_id, weight), tracks) in seed_ids.iter().zip(futures_util::future::join_all(mix_futures).await) {
-        for track in tracks {
-            candidates.push((track, weight * 8.0));
+        for (rank, track) in tracks.into_iter().enumerate() {
+            candidates.push((track, weight * 8.0 + (24usize.saturating_sub(rank)) as f64));
         }
     }
 
@@ -1030,14 +1041,10 @@ pub async fn vibe(state: &Shared, body: &Value) -> Value {
                             let Ok(resp) = st.http().get(&top).send().await else { return out };
                             let Ok(j) = resp.json::<Value>().await else { return out };
                             let Some(items) = j.get("data").and_then(|d| d.as_array()) else { return out };
-                            for item in items {
+                            for (rank, item) in items.iter().enumerate() {
                                 let title = item.get("title").and_then(|v| v.as_str()).unwrap_or("");
                                 let duration = item.get("duration").and_then(|v| v.as_u64()).unwrap_or(0);
-                                let cover = item
-                                    .get("album")
-                                    .and_then(|a| a.get("cover_big").or_else(|| a.get("cover_medium")))
-                                    .and_then(|v| v.as_str())
-                                    .unwrap_or("");
+                                let cover = deezer_cover_url(item);
                                 if title.is_empty() || name.is_empty() {
                                     continue;
                                 }
@@ -1051,7 +1058,7 @@ pub async fn vibe(state: &Shared, body: &Value) -> Value {
                                     "youtube",
                                     "deezer",
                                     Some(explicit),
-                                ), weight * 6.0));
+                                ), weight * 6.0 + (10usize.saturating_sub(rank)) as f64));
                             }
                             out
                         }
@@ -1102,13 +1109,8 @@ pub async fn vibe(state: &Shared, body: &Value) -> Value {
                 vibe_bonus += 2.0 + weight.min(6.0) * 0.5;
             }
         }
-        let source = track.get("source").and_then(|v| v.as_str()).unwrap_or("");
-        let from_mix = source == "ytmix" || source == "ytmusic" || source.is_empty();
-        if genre_conflict && !from_mix {
-            continue;
-        }
         if genre_conflict {
-            vibe_bonus -= 12.0;
+            continue;
         }
         let mut bonus = score + vibe_bonus;
         if genre_match {
@@ -1133,7 +1135,17 @@ pub async fn vibe(state: &Shared, body: &Value) -> Value {
     }
 
     let mut picks: Vec<(Value, f64)> = scored.into_values().collect();
-    picks.sort_by(|a, b| b.1.partial_cmp(&a.1).unwrap_or(std::cmp::Ordering::Equal));
+    picks.sort_by(|a, b| {
+        b.1.partial_cmp(&a.1)
+            .unwrap_or(std::cmp::Ordering::Equal)
+            .then_with(|| {
+                let at = a.0.get("title").and_then(|v| v.as_str()).unwrap_or("");
+                let bt = b.0.get("title").and_then(|v| v.as_str()).unwrap_or("");
+                let aa = a.0.get("artist").and_then(|v| v.as_str()).unwrap_or("");
+                let ba = b.0.get("artist").and_then(|v| v.as_str()).unwrap_or("");
+                at.cmp(bt).then_with(|| aa.cmp(ba))
+            })
+    });
     let anchor_artist = anchor
         .as_ref()
         .and_then(|a| a.get("artist"))
@@ -1440,11 +1452,7 @@ pub async fn hot(state: &Shared, _query: &HashMap<String, String>) -> Value {
             String::new(),
             title.to_string(),
             artist.to_string(),
-            item.get("album")
-                .and_then(|a| a.get("cover_big").or_else(|| a.get("cover_medium")))
-                .and_then(|v| v.as_str())
-                .unwrap_or("")
-                .to_string(),
+            deezer_cover_url(&item).to_string(),
             item.get("duration").and_then(|v| v.as_u64()).unwrap_or(0),
             "youtube",
             "deezer",
@@ -1488,12 +1496,61 @@ pub async fn hot(state: &Shared, _query: &HashMap<String, String>) -> Value {
 
 // --------------------------------------------------------------- artist
 
+/// Forgiving artist-name equality for Deezer search results: case, extra
+/// whitespace, "- Topic"/VEVO suffixes and "feat." collaborations must not
+/// hide the right artist (e.g. query "JAWNY" vs Deezer's "Jawny").
+fn artist_names_match(candidate: &str, target: &str) -> bool {
+    let target_key = normalize_artist(target);
+    if target_key.is_empty() {
+        return false;
+    }
+    if normalize_artist(candidate) == target_key {
+        return true;
+    }
+    // Any collaborator token may be the queried artist
+    // ("Someone & JAWNY", "JAWNY feat. X").
+    candidate
+        .split(|c: char| c == ',' || c == ';' || c == '&' || c == '/')
+        .any(|part| normalize_artist(part) == target_key)
+}
+
+/// Cover URL for a Deezer track or album item.
+///
+/// Deezer track items nest the cover under `album`; album items carry the
+/// fields at top level. Check the nested album object first, then the item
+/// itself, so track shapers do not emit empty covers by reading the cover
+/// at the top level of a track item.
+fn deezer_cover_url<'a>(item: &'a Value) -> &'a str {
+    const COVER_KEYS: [&str; 5] = [
+        "cover_big", "cover_xl", "cover_medium", "cover_small", "cover",
+    ];
+    for src in [item.get("album"), Some(item)] {
+        let Some(src) = src else { continue };
+        for key in COVER_KEYS {
+            if let Some(url) = src.get(key).and_then(|v| v.as_str()) {
+                if !url.is_empty() {
+                    return url;
+                }
+            }
+        }
+    }
+    ""
+}
+
+/// Album ids emitted to the renderer. The `/api/albums/tracks` handler
+/// strips a leading "dz-" and reads the rest as a numeric Deezer album id,
+/// so ids must be "dz-{numeric}" — the old "dz-album-{numeric}" produced
+/// "/album/album-{id}/tracks" requests that always failed.
+fn deezer_album_id(id: u64) -> String {
+    format!("dz-{id}")
+}
+
 pub async fn artist(state: &Shared, query: &HashMap<String, String>) -> Value {
     let name = match query.get("name") {
         Some(n) if !n.trim().is_empty() => n.trim().to_string(),
         _ => return json!({ "success": false, "error": "Missing artist name" }),
     };
-    let cache_key = format!("disc:artist:{name}");
+    let cache_key = format!("disc:artist:{}", normalize_artist(&name));
     if let Some(cached) = cache_get(&state.stream_cache, &cache_key, Duration::from_secs(24 * 60 * 60)) {
         return json!({ "success": true, "artist": cached });
     }
@@ -1510,7 +1567,7 @@ pub async fn artist(state: &Shared, query: &HashMap<String, String>) -> Value {
                     .and_then(|d| d.as_array())
                     .and_then(|items| {
                         items.iter().find(|item| {
-                            item.get("name").and_then(|v| v.as_str()).map(|n| n.eq_ignore_ascii_case(&name)).unwrap_or(false)
+                            item.get("name").and_then(|v| v.as_str()).map(|n| artist_names_match(n, &name)).unwrap_or(false)
                         })
                         .or_else(|| items.first())
                         .and_then(|a| a.get("id").and_then(|v| v.as_u64()))
@@ -1539,11 +1596,7 @@ pub async fn artist(state: &Shared, query: &HashMap<String, String>) -> Value {
                     if title.is_empty() {
                         continue;
                     }
-                    let cover = item
-                        .get("cover_big")
-                        .or_else(|| item.get("cover_medium"))
-                        .and_then(|v| v.as_str())
-                        .unwrap_or("");
+                    let cover = deezer_cover_url(item);
                     let explicit = item.get("explicit_lyrics").and_then(|v| v.as_bool()).unwrap_or(false);
                     tracks.push(json_track(
                         format!("dz-{}", item.get("id").and_then(|v| v.as_u64()).unwrap_or(0)),
@@ -1575,14 +1628,10 @@ pub async fn artist(state: &Shared, query: &HashMap<String, String>) -> Value {
                         .and_then(|v| v.as_str())
                         .and_then(|d| d.get(..4).map(String::from))
                         .unwrap_or_default();
-                    let rank_cover = item
-                        .get("cover_big")
-                        .or_else(|| item.get("cover_medium"))
-                        .and_then(|v| v.as_str())
-                        .unwrap_or("");
+                    let rank_cover = deezer_cover_url(item);
                     let record_type = item.get("record_type").and_then(|v| v.as_str()).unwrap_or("album").to_string();
                     albums.push(json!({
-                        "id": format!("dz-album-{}", item.get("id").and_then(|v| v.as_u64()).unwrap_or(0)),
+                        "id": deezer_album_id(item.get("id").and_then(|v| v.as_u64()).unwrap_or(0)),
                         "title": title,
                         "artist": name,
                         "cover": rank_cover,
@@ -1653,4 +1702,63 @@ pub async fn artist(state: &Shared, query: &HashMap<String, String>) -> Value {
     });
     cache_put(&state.stream_cache, cache_key.clone(), artist_obj.clone(), 35, Duration::from_secs(24 * 60 * 60));
     json!({ "success": true, "artist": artist_obj })
+}
+
+#[cfg(test)]
+mod artist_tests {
+    use super::{artist_names_match, deezer_album_id, deezer_cover_url};
+
+    #[test]
+    fn artist_match_is_case_and_whitespace_tolerant() {
+        assert!(artist_names_match("Jawny", "JAWNY"));
+        assert!(artist_names_match("  jawny  ", "Jawny"));
+        assert!(artist_names_match("JAWNY - Topic", "jawny"));
+        assert!(artist_names_match("JAWNY feat. Someone", "jawny"));
+        assert!(artist_names_match("Someone & JAWNY", "Jawny"));
+        assert!(!artist_names_match("Someone Else", "JAWNY"));
+        assert!(!artist_names_match("", "JAWNY"));
+        assert!(!artist_names_match("Jawny", ""));
+    }
+
+    #[test]
+    fn deezer_album_id_round_trips_through_dz_prefix() {
+        let id = deezer_album_id(302127);
+        assert_eq!(id, "dz-302127");
+        // Mirrors server::album_tracks, which strips "dz-" and reads the
+        // remainder as the numeric Deezer album id.
+        assert_eq!(id.strip_prefix("dz-"), Some("302127"));
+    }
+
+    #[test]
+    fn deezer_cover_url_reads_nested_album_cover_on_tracks() {
+        // Deezer artist top tracks: cover lives under item.album, not at
+        // the top level of the track item.
+        let track = serde_json::json!({
+            "id": 2544628,
+            "title": "Island In The Sun",
+            "album": { "cover_big": "big.jpg", "cover_medium": "med.jpg" }
+        });
+        assert_eq!(deezer_cover_url(&track), "big.jpg");
+
+        let xl_only = serde_json::json!({
+            "album": { "cover_xl": "xl.jpg", "cover_medium": "med.jpg" }
+        });
+        assert_eq!(deezer_cover_url(&xl_only), "xl.jpg");
+
+        let small_only = serde_json::json!({ "album": { "cover_small": "small.jpg" } });
+        assert_eq!(deezer_cover_url(&small_only), "small.jpg");
+
+        // Empty strings are skipped in favour of the next key.
+        let empty_big = serde_json::json!({
+            "album": { "cover_big": "", "cover_medium": "med.jpg" }
+        });
+        assert_eq!(deezer_cover_url(&empty_big), "med.jpg");
+
+        // Album items carry the fields at top level.
+        let album_item = serde_json::json!({ "cover_big": "album.jpg" });
+        assert_eq!(deezer_cover_url(&album_item), "album.jpg");
+
+        let no_cover = serde_json::json!({ "title": "x" });
+        assert_eq!(deezer_cover_url(&no_cover), "");
+    }
 }

@@ -54,7 +54,10 @@ fn ytdlp_asset() -> &'static str {
     } else if cfg!(target_arch = "aarch64") {
         "yt-dlp_linux_aarch64"
     } else {
-        "yt-dlp_linux"
+        // Prefer the universal Python zipapp on Linux: much smaller download
+        // than the PyInstaller yt-dlp_linux binary and faster to start.
+        // It requires python3, which is present on most Linux desktops.
+        "yt-dlp"
     }
 }
 

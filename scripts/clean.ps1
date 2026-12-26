@@ -36,7 +36,7 @@ if (-not $KeepRelease) {
 
 $logs = Join-Path $env:LOCALAPPDATA 'Riff Rust\logs'
 if (Test-Path $logs) {
-  Get-ChildItem $logs -File -Filter 'riff-rust.log*' -ErrorAction SilentlyContinue | ForEach-Object {
+  Get-ChildItem $logs -File -Filter 'riffcore.log*' -ErrorAction SilentlyContinue | ForEach-Object {
     $size = $_.Length
     Remove-Item $_.FullName -Force -ErrorAction SilentlyContinue
     if (-not (Test-Path $_.FullName)) {

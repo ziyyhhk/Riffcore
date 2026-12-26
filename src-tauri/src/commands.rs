@@ -158,6 +158,47 @@ pub fn window_close(app: AppHandle) {
     }
 }
 
+/// Dedicated Window transparency setting: transparent native background when
+/// enabled, opaque black when off. Interface opacity never controls this.
+/// Mini mode owns its own transparent background, so normal-window calls are
+/// ignored while mini is active. The frontend re-applies this after leaving
+/// mini mode.
+#[cfg(not(any(target_os = "android", target_os = "ios")))]
+#[tauri::command]
+pub fn set_window_transparent(
+    app: AppHandle,
+    state: State<'_, Shared>,
+    transparent: bool,
+) -> bool {
+    let is_mini = state
+        .mini
+        .lock()
+        .map(|guard| guard.is_some())
+        .unwrap_or(false);
+    if is_mini {
+        return false;
+    }
+    if let Some(window) = app.get_webview_window("main") {
+        let color = if transparent {
+            tauri::window::Color(0, 0, 0, 0)
+        } else {
+            tauri::window::Color(0, 0, 0, 255)
+        };
+        return window.set_background_color(Some(color)).is_ok();
+    }
+    false
+}
+
+#[cfg(any(target_os = "android", target_os = "ios"))]
+#[tauri::command]
+pub fn set_window_transparent(
+    _app: AppHandle,
+    _state: State<'_, Shared>,
+    _transparent: bool,
+) -> bool {
+    false
+}
+
 #[tauri::command]
 pub fn set_window_buttons_visible(_visible: bool) -> bool {
     true
@@ -165,45 +206,90 @@ pub fn set_window_buttons_visible(_visible: bool) -> bool {
 
 #[cfg(not(any(target_os = "android", target_os = "ios")))]
 #[tauri::command]
-pub fn toggle_mini_window(app: AppHandle, state: State<'_, Shared>) -> bool {
+pub async fn toggle_mini_window(app: AppHandle) -> bool {
     let Some(window) = app.get_webview_window("main") else {
         return false;
     };
-    let mut mini = match state.mini.lock() {
-        Ok(guard) => guard,
-        Err(poisoned) => poisoned.into_inner(),
+    // Async commands must be 'static: resolve the state from the owned handle.
+    let state = app.state::<Shared>();
+    // Never hold the `mini` lock across window API calls: on Windows those
+    // dispatch window events synchronously, and the Resized handler locks the
+    // same mutex (persist_window_state), which deadlocked the whole app.
+    let entering = {
+        let mut mini = match state.mini.lock() {
+            Ok(guard) => guard,
+            Err(poisoned) => poisoned.into_inner(),
+        };
+        if mini.is_none() {
+            let scale = window.scale_factor().unwrap_or(1.0).max(0.5);
+            let inner = window
+                .inner_size()
+                .unwrap_or(tauri::PhysicalSize::new(1280, 800));
+            let position = window
+                .outer_position()
+                .unwrap_or(PhysicalPosition::new(0, 0));
+            *mini = Some(MiniWindowState {
+                width: inner.width as f64 / scale,
+                height: inner.height as f64 / scale,
+                x: position.x,
+                y: position.y,
+                maximized: window.is_maximized().unwrap_or(false),
+            });
+            true
+        } else {
+            false
+        }
     };
-    if mini.is_none() {
-        let scale = window.scale_factor().unwrap_or(1.0).max(0.5);
-        let inner = window
-            .inner_size()
-            .unwrap_or(tauri::PhysicalSize::new(1280, 800));
-        let position = window
-            .outer_position()
-            .unwrap_or(PhysicalPosition::new(0, 0));
-        *mini = Some(MiniWindowState {
-            width: inner.width as f64 / scale,
-            height: inner.height as f64 / scale,
-            x: position.x,
-            y: position.y,
-            maximized: window.is_maximized().unwrap_or(false),
-        });
-        let _ = window.unmaximize();
-        let _ = window.set_min_size(Some(tauri::Size::Logical(LogicalSize::new(280.0, 115.0))));
-        let _ = window.set_size(LogicalSize::new(380.0, 160.0));
-        let _ = window.set_always_on_top(true);
+    if entering {
+        // Unmaximize first and give the window manager a moment: resizing a
+        // just-restored window in the same tick is often ignored on Windows.
+        if window.is_maximized().unwrap_or(false) {
+            let _ = window.unmaximize();
+            tokio::time::sleep(std::time::Duration::from_millis(140)).await;
+        }
+        // The window is created transparent-capable; clear the native
+        // background so the rounded capsule floats on the desktop.
+        let _ = window.set_background_color(Some(tauri::window::Color(0, 0, 0, 0)));
+        // The default window shadow draws a 1px DWM frame + drop shadow around
+        // the transparent mini window; turn it off before sizing so tao does
+        // not add shadow insets to the requested 380x64 client size.
+        let _ = window.set_shadow(false);
+        let _ = window.set_min_size(Some(tauri::Size::Logical(LogicalSize::new(280.0, 56.0))));
+        // Slim capsule: the pill fills the window, so keep the height tight.
+        let _ = window.set_size(LogicalSize::new(380.0, 64.0));
+        // Deliberately NOT always-on-top: a floating window kept covering
+        // other apps and the flag could outlive the mini session.
+        crate::ensure_not_topmost(&window);
         true
     } else {
-        let saved = mini.take();
-        let _ = window.set_always_on_top(false);
-        let _ = window.set_min_size(Some(tauri::Size::Logical(LogicalSize::new(800.0, 540.0))));
-        if let Some(saved) = saved {
-            let _ = window.set_size(LogicalSize::new(saved.width, saved.height));
-            let _ = window.set_position(PhysicalPosition::new(saved.x, saved.y));
-            if saved.maximized {
+        // Keep `mini` set while restoring geometry: the Resized handler skips
+        // persisting bounds while mini is active, so the compact 380x160 rect
+        // can never overwrite the normal window state. Values are read by copy
+        // and the flag is cleared only after all window calls are done.
+        let saved = state
+            .mini
+            .lock()
+            .ok()
+            .and_then(|guard| guard.as_ref().map(|m| (m.width, m.height, m.x, m.y, m.maximized)));
+        // Opaque background again: the normal window is not meant to be
+        // see-through, the page itself is translucent over this fill. Shadow
+        // back too, before sizing, so saved geometry accounts for insets.
+        let _ = window.set_background_color(Some(tauri::window::Color(0, 0, 0, 255)));
+        let _ = window.set_shadow(true);
+        if let Some((width, height, x, y, maximized)) = saved {
+            let _ = window.set_size(LogicalSize::new(width, height));
+            let _ = window.set_position(PhysicalPosition::new(x, y));
+            if maximized {
                 let _ = window.maximize();
+                tokio::time::sleep(std::time::Duration::from_millis(140)).await;
             }
         }
+        let _ = window.set_min_size(Some(tauri::Size::Logical(LogicalSize::new(800.0, 540.0))));
+        if let Ok(mut guard) = state.mini.lock() {
+            let _ = guard.take();
+        }
+        // Clear always-on-top last so nothing re-applies it during restore.
+        crate::ensure_not_topmost(&window);
         if let Ok(mut height) = state.mini_lyrics_height.lock() {
             *height = None;
         }
@@ -260,14 +346,14 @@ pub fn set_mini_lyrics(enabled: bool, app: AppHandle, state: State<'_, Shared>) 
             }
         }
     } else {
-        let _ = window.set_min_size(Some(tauri::Size::Logical(LogicalSize::new(320.0, 140.0))));
+        let _ = window.set_min_size(Some(tauri::Size::Logical(LogicalSize::new(320.0, 56.0))));
         let restore = state
             .mini_lyrics_height
             .lock()
             .ok()
             .and_then(|mut height| height.take())
-            .unwrap_or(160.0);
-        let _ = window.set_size(LogicalSize::new(width, restore.max(140.0)));
+            .unwrap_or(64.0);
+        let _ = window.set_size(LogicalSize::new(width, restore.max(56.0)));
     }
     true
 }
@@ -307,7 +393,10 @@ pub fn restart_app(app: AppHandle) {
 /// or GitHub outage just logs and the app carries on.
 #[tauri::command]
 pub async fn install_update_if_newer(app: AppHandle, state: State<'_, Shared>) -> Result<String, String> {
-    let url = "https://api.github.com/repos/ziyyhhk/riff-rust/releases/latest";
+    if cfg!(not(windows)) {
+        return Err("in-app updates are only supported on Windows; download the new build from the Releases page".to_string());
+    }
+    let url = "https://api.github.com/repos/ziyyhhk/Riffcore/releases/latest";
     let client = reqwest::Client::builder()
         .timeout(std::time::Duration::from_secs(30))
         .user_agent("riff-rust")
@@ -375,7 +464,10 @@ pub async fn install_update_if_newer(app: AppHandle, state: State<'_, Shared>) -
     if bytes.len() < 10_000_000 {
         return Err("update download implausibly small".to_string());
     }
-    if !sha256.is_empty() {
+    if sha256.is_empty() {
+        return Err("update aborted: release asset has no sha256 digest".to_string());
+    }
+    {
         use sha2::{Digest, Sha256};
         let hex: String = Sha256::digest(&bytes)
             .iter()
@@ -385,15 +477,24 @@ pub async fn install_update_if_newer(app: AppHandle, state: State<'_, Shared>) -
             return Err(format!("update hash mismatch: expected {sha256}, got {hex}"));
         }
     }
-    let setup = std::env::temp_dir().join(format!("riff-rust-update-{tag}.exe"));
+    let setup = std::env::temp_dir().join(format!("riffcore-update-{tag}.exe"));
     fs::write(&setup, &bytes).map_err(|e| format!("save setup: {e}"))?;
 
     // Detached silent swap then relaunch. The ping gives the exiting process
     // a moment to release the file before NSIS runs.
     let installed = std::env::var("LOCALAPPDATA")
-        .map(|p| format!(r"{p}\Riff Rust\riff-rust.exe"))
+        .map(|p| {
+            // Installs from v0.1.40 on live under Riffcore; keep finding the
+            // pre-rename install so an update from an old build still relaunches.
+            let new_exe = format!(r"{p}\Riffcore\riffcore.exe");
+            if std::path::Path::new(&new_exe).exists() {
+                new_exe
+            } else {
+                format!(r"{p}\Riff Rust\riff-rust.exe")
+            }
+        })
         .unwrap_or_else(|_| name.clone());
-    let bat = std::env::temp_dir().join("riff-rust-update.cmd");
+    let bat = std::env::temp_dir().join("riffcore-update.cmd");
     let script = format!(
         "@echo off\r\nping -n 2 127.0.0.1 >nul\r\n\"{setup}\" /S\r\ndel \"{setup}\"\r\nif exist \"{exe}\" start \"\" \"{exe}\"\r\ndel \"%~f0\"\r\n",
         setup = setup.display(),
@@ -687,7 +788,7 @@ pub fn get_app_version() -> String {
 
 #[tauri::command]
 pub fn check_for_updates() -> serde_json::Value {
-    // Riff Rust has no release feed wired up yet; see docs/PORTING.md.
+    // Riffcore has no release feed wired up yet; see docs/PORTING.md.
     serde_json::json!({ "available": false })
 }
 
@@ -752,7 +853,7 @@ pub fn media_keys_active(app: AppHandle, state: State<'_, Shared>) -> bool {
 #[cfg(target_os = "windows")]
 fn launcher_shortcut_path() -> std::path::PathBuf {
     let appdata = std::env::var("APPDATA").unwrap_or_else(|_| ".".to_string());
-    std::path::PathBuf::from(appdata).join("Microsoft\\Windows\\Start Menu\\Programs\\Riff Rust.lnk")
+    std::path::PathBuf::from(appdata).join("Microsoft\\Windows\\Start Menu\\Programs\\Riffcore.lnk")
 }
 
 #[cfg(target_os = "windows")]
@@ -766,7 +867,7 @@ fn do_install_launcher() -> bool {
         let _ = fs::create_dir_all(parent);
     }
     let script = format!(
-        "$s=(New-Object -ComObject WScript.Shell).CreateShortcut('{}');$s.TargetPath='{}';$s.IconLocation='{},0';$s.Description='Riff Rust - music player';$s.Save()",
+        "$s=(New-Object -ComObject WScript.Shell).CreateShortcut('{}');$s.TargetPath='{}';$s.IconLocation='{},0';$s.Description='Riffcore - music player';$s.Save()",
         shortcut.display(),
         exe.display(),
         exe.display()
@@ -852,7 +953,7 @@ pub fn get_launcher_info() -> serde_json::Value {
             "installed": false,
             "supported": false,
             "canInstall": false,
-            "reason": "Only the Windows Start Menu launcher is wired up in Riff Rust v0.1",
+            "reason": "Only the Windows Start Menu launcher is wired up in Riffcore v0.1",
             "version": env!("CARGO_PKG_VERSION"),
         })
     }
@@ -917,7 +1018,7 @@ pub(crate) fn repair_launcher_shortcuts() {
             continue;
         }
         let script = format!(
-            "$s=(New-Object -ComObject WScript.Shell).CreateShortcut('{}');$s.TargetPath='{}';$s.IconLocation='{},0';$s.Description='Riff Rust - music player';$s.Save()",
+            "$s=(New-Object -ComObject WScript.Shell).CreateShortcut('{}');$s.TargetPath='{}';$s.IconLocation='{},0';$s.Description='Riffcore - music player';$s.Save()",
             shortcut.display(),
             exe.display(),
             exe.display()
@@ -1002,7 +1103,7 @@ pub fn open_external(u: String) {
 pub fn get_diagnostics() -> String {
     let dir = util::data_dir();
     format!(
-        "Riff Rust {}\nOS {} {} {}\nData {}",
+        "Riffcore {}\nOS {} {} {}\nData {}",
         env!("CARGO_PKG_VERSION"),
         std::env::consts::OS,
         std::env::consts::ARCH,
@@ -1034,7 +1135,33 @@ fn store_storage_shadow(state: &Shared, data: &serde_json::Value) {
 pub fn flush_storage_shadow(state: &Shared) {
     if let Ok(guard) = state.storage_shadow.lock() {
         if let Some(data) = guard.clone() {
-            let _ = util::write_json_file(&util::storage_path(), &data);
+            let _ = write_storage_atomic(&data);
+        }
+    }
+}
+
+/// Write storage.json atomically (tmp file + rename) so a power loss or
+/// reboot mid-write can never truncate it to `{}` — that empty snapshot is
+/// what used to boot the renderer with no playlists at all. Falls back to a
+/// direct write if the rename is refused (e.g. the destination is briefly
+/// locked by an antivirus scanner).
+fn write_storage_atomic(data: &serde_json::Value) -> bool {
+    let path = util::storage_path();
+    let text = serde_json::to_string_pretty(data).unwrap_or_else(|_| "{}".into());
+    let Some(parent) = path.parent() else {
+        return false;
+    };
+    let _ = fs::create_dir_all(parent);
+    let tmp = path.with_file_name("storage.json.tmp");
+    if fs::write(&tmp, &text).is_err() {
+        return false;
+    }
+    match fs::rename(&tmp, &path) {
+        Ok(()) => true,
+        Err(_) => {
+            let direct = fs::write(&path, &text).is_ok();
+            let _ = fs::remove_file(&tmp);
+            direct
         }
     }
 }
@@ -1042,13 +1169,40 @@ pub fn flush_storage_shadow(state: &Shared) {
 #[tauri::command]
 pub fn storage_save_batch(data: serde_json::Value, state: State<'_, Shared>) -> bool {
     store_storage_shadow(state.inner(), &data);
-    util::write_json_file(&util::storage_path(), &data)
+    write_storage_atomic(&data)
 }
 
 #[tauri::command]
 pub fn storage_save_sync(data: serde_json::Value, state: State<'_, Shared>) -> bool {
     store_storage_shadow(state.inner(), &data);
-    util::write_json_file(&util::storage_path(), &data)
+    write_storage_atomic(&data)
+}
+
+/// Apply an incremental storage update: `entries` maps a key to its raw string
+/// value, or to JSON null when the key was removed. Only the touched keys are
+/// merged into the shadow, so a flush no longer carries (and re-clones) the
+/// whole storage map. The shadow is still the source quit-time flushes write,
+/// so durability is unchanged: a crash loses at most the debounce window.
+#[tauri::command]
+pub fn storage_save_delta(entries: serde_json::Value, state: State<'_, Shared>) -> bool {
+    let Some(patch) = entries.as_object() else {
+        return false;
+    };
+    let Ok(mut guard) = state.storage_shadow.lock() else {
+        return false;
+    };
+    let map = guard.get_or_insert_with(|| serde_json::json!({}));
+    let Some(obj) = map.as_object_mut() else {
+        return false;
+    };
+    for (key, value) in patch {
+        if value.is_null() {
+            obj.remove(key);
+        } else {
+            obj.insert(key.clone(), value.clone());
+        }
+    }
+    write_storage_atomic(map)
 }
 
 #[tauri::command]
@@ -1120,19 +1274,19 @@ pub fn show_playlist_context_menu(_playlist_id: String, _options: serde_json::Va
 
 #[tauri::command]
 pub fn account_export(_payload: serde_json::Value) -> serde_json::Value {
-    serde_json::json!({ "success": false, "error": "account export is not yet ported in Riff Rust v0.1" })
+    serde_json::json!({ "success": false, "error": "account export is not yet ported in Riffcore v0.1" })
 }
 
 #[tauri::command]
 pub fn account_import() -> serde_json::Value {
-    serde_json::json!({ "success": false, "error": "account import is not yet ported in Riff Rust v0.1" })
+    serde_json::json!({ "success": false, "error": "account import is not yet ported in Riffcore v0.1" })
 }
 
 // ------------------------------------------------------------- google / yt
 
 #[tauri::command]
 pub fn google_login() -> serde_json::Value {
-    serde_json::json!({ "success": false, "error": "Google sign-in is not yet ported in Riff Rust v0.1" })
+    serde_json::json!({ "success": false, "error": "Google sign-in is not yet ported in Riffcore v0.1" })
 }
 
 #[tauri::command]
@@ -1150,12 +1304,12 @@ pub fn google_account_info() -> serde_json::Value {
 
 #[tauri::command]
 pub fn google_import_library(_opts: serde_json::Value) -> serde_json::Value {
-    serde_json::json!({ "success": false, "error": "Google sign-in is not yet ported in Riff Rust v0.1" })
+    serde_json::json!({ "success": false, "error": "Google sign-in is not yet ported in Riffcore v0.1" })
 }
 
 #[tauri::command]
 pub fn youtube_playback_login() -> serde_json::Value {
-    serde_json::json!({ "success": false, "error": "YouTube playback login is not yet ported in Riff Rust v0.1" })
+    serde_json::json!({ "success": false, "error": "YouTube playback login is not yet ported in Riffcore v0.1" })
 }
 
 #[tauri::command]
@@ -1187,6 +1341,7 @@ pub fn list_themes() -> Vec<serde_json::Value> {
                     "file": format!("{}.css", path.file_stem().map(|s| s.to_string_lossy().to_string()).unwrap_or_default()),
                     "enabled": is_enabled,
                     "path": path.to_string_lossy(),
+                    "css": fs::read_to_string(&path).unwrap_or_default(),
                 }));
             }
         }
@@ -1205,11 +1360,44 @@ pub fn import_themes(paths: Vec<String>) -> Vec<serde_json::Value> {
             if let Some(name) = src.file_name() {
                 let _ = fs::copy(&src, dir.join(name));
                 let id = src.file_stem().map(|s| s.to_string_lossy().to_string()).unwrap_or_default();
-                out.push(serde_json::json!({ "id": id, "name": id, "enabled": false }));
+                out.push(serde_json::json!({
+                    "id": id,
+                    "name": id,
+                    "enabled": false,
+                    "css": fs::read_to_string(&src).unwrap_or_default(),
+                }));
             }
         }
     }
     out
+}
+
+/// Install a theme supplied as raw CSS (upstream v0.8.1 marketplace path).
+#[tauri::command]
+pub fn install_theme_raw(payload: serde_json::Value) -> serde_json::Value {
+    let css = payload.get("css").and_then(|v| v.as_str()).unwrap_or("");
+    if css.is_empty() { return serde_json::Value::Null; }
+    let raw_id = payload.get("id").and_then(|v| v.as_str()).unwrap_or("");
+    let name = payload.get("name").and_then(|v| v.as_str()).unwrap_or("Marketplace theme");
+    let safe: String = if raw_id.chars().all(|c| c.is_ascii_alphanumeric() || c == '-' || c == '_') && !raw_id.is_empty() {
+        raw_id.to_string()
+    } else {
+        format!("mkt{}", &util::sha1_hex(format!("{name}{css}").as_bytes())[..10])
+    };
+    let dir = util::data_dir().join("themes");
+    if fs::create_dir_all(&dir).is_err() { return serde_json::Value::Null; }
+    let file = format!("{safe}.css");
+    if fs::write(dir.join(&file), css).is_err() { return serde_json::Value::Null; }
+    set_theme_flag(&safe, true);
+    serde_json::json!({
+        "id": safe,
+        "name": name,
+        "file": file,
+        "enabled": true,
+        "marketId": payload.get("marketId").and_then(|v| v.as_str()).unwrap_or(""),
+        "author": payload.get("author").and_then(|v| v.as_str()).unwrap_or(""),
+        "description": payload.get("description").and_then(|v| v.as_str()).unwrap_or("")
+    })
 }
 
 fn set_theme_flag(id: &str, on: bool) {
@@ -1420,6 +1608,28 @@ pub fn import_plugins(paths: Vec<String>) -> usize {
         }
     }
     count
+}
+
+/// Install a plugin supplied as raw JS (upstream v0.8.1 marketplace path).
+/// Plugins still run in the renderer via `new Function`, same trust model as upstream.
+#[tauri::command]
+pub fn install_plugin_raw(payload: serde_json::Value) -> serde_json::Value {
+    let code = payload.get("code").and_then(|v| v.as_str()).unwrap_or("");
+    if code.is_empty() { return serde_json::Value::Null; }
+    let raw_file = payload.get("file").and_then(|v| v.as_str()).unwrap_or("");
+    let file = if raw_file.ends_with(".js") && !raw_file.contains(['\\', '/']) {
+        raw_file.to_string()
+    } else {
+        format!("mkt{}.js", &util::sha1_hex(code.as_bytes())[..10])
+    };
+    let dir = util::data_dir().join("plugins");
+    if fs::create_dir_all(&dir).is_err() { return serde_json::Value::Null; }
+    if fs::write(dir.join(&file), code).is_err() { return serde_json::Value::Null; }
+    let mut state = util::read_json_file(&util::plugins_state_path());
+    if !state.is_object() { state = serde_json::json!({}); }
+    state[&file] = serde_json::json!(true);
+    let _ = util::write_json_file(&util::plugins_state_path(), &state);
+    serde_json::json!({ "file": file, "enabled": true })
 }
 
 #[tauri::command]
