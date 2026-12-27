@@ -1,6 +1,6 @@
 {
   "name": "riffcore",
-  "version": "0.1.40",
+  "version": "0.1.41",
   "private": true,
   "productName": "Riffcore",
   "description": "Riffcore - a fast, low-memory desktop music player for YouTube Music, SoundCloud and local files, rebuilt in Rust (Tauri). Fork of Riff (MIT).",

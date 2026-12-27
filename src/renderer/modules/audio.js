@@ -208,11 +208,13 @@ async function recoverCurrentStreamOnce(resumePos, myToken) {
           d = await r.json();
           if (myToken !== state.loadToken) return;
           if (d && d.success && d.streamUrl) {
+            const playUrl = await resolveLocalStreamUrl(d.streamUrl, cur);
+            if (myToken !== state.loadToken) return;
             releaseActiveRamBlobIfStale(null);
             if (d.rawStreamUrl) cur._lastRawStreamUrl = d.rawStreamUrl;
-            cur._preloadedStreamUrl = d.streamUrl;
+            cur._preloadedStreamUrl = playUrl;
             cur._preloadedAt = Date.now();
-            startAudioElementSource(d.streamUrl, { isHls: Boolean(d.isHls), token: myToken, resumePos });
+            startAudioElementSource(playUrl, { isHls: playUrl.includes('.m3u8'), token: myToken, resumePos });
             return;
           }
         } catch (_) {
@@ -242,6 +244,29 @@ async function recoverCurrentStreamOnce(resumePos, myToken) {
         showToast('Could not load audio stream', 'error');
       }
     }
+
+  // Prefer the fully downloaded local MP3 over the proxy/CDN stream URL. The
+  // proxy can be range-limited or use a codec the Linux WebKit build handles
+  // poorly, which shows up as stalling/recoveries. The prefetcher fills the
+  // local cache in the background; by play time / recovery time it is usually
+  // ready, so probe once and cache the result on the track.
+  async function resolveLocalStreamUrl(url, track) {
+    if (!url) return url;
+    if (url.includes('/api/local-track') || url.startsWith('file:') || url.startsWith('blob:') || /\.(mp3|m4a|ogg|opus|wav)$/i.test(url)) return url;
+    const id = (track && (track.resolvedYtId || track.id)) || '';
+    if (!id) return url;
+    if (track._preloadedLocalUrl && Date.now() - (track._localUrlCheckedAt || 0) < 600000) return track._preloadedLocalUrl;
+    try {
+      const r = await fetch(`http://127.0.0.1:${state.serverPort}/api/cached?id=${encodeURIComponent(id)}`, { signal: AbortSignal.timeout(3000) });
+      const d = await r.json();
+      if (d && d.cached && d.localUrl) {
+        track._preloadedLocalUrl = d.localUrl;
+        track._localUrlCheckedAt = Date.now();
+        return d.localUrl;
+      }
+    } catch (_) {}
+    return url;
+  }
 
 var playbackStallTimer = null;
 var playbackStallToken = -1;
@@ -1880,19 +1905,20 @@ window.rememberWaveShown = window.rememberWaveShown || function(fresh) {};
           if (data.sourceMeta) {
             nextTrack._preloadedSourceMeta = data.sourceMeta;
           }
-          nextTrack._preloadedStreamUrl = data.streamUrl;
+          const preloadedUrl = await resolveLocalStreamUrl(data.localUrl || data.streamUrl, nextTrack);
+          nextTrack._preloadedStreamUrl = preloadedUrl;
           nextTrack._preloadedRawStreamUrl = data.rawStreamUrl || '';
           nextTrack._preloadedAt = Date.now();
           nextTrack._preloadedStreamQuality = curQuality;
           if (data.resolvedId && /^[a-zA-Z0-9_-]{11}$/.test(data.resolvedId)) {
             nextTrack.resolvedYtId = data.resolvedId;
           }
-          if (!data.isLocal) {
+          if (!data.isLocal || preloadedUrl !== data.streamUrl) {
             const ramKey = getTrackStatId(nextTrack);
             if (ramKey) {
               putRamPrefetchEntry(ramKey, {
                 key: ramKey,
-                streamUrl: data.streamUrl,
+                streamUrl: preloadedUrl,
                 rawStreamUrl: data.rawStreamUrl || '',
                 quality: curQuality,
                 sourceMeta: data.sourceMeta || null,
@@ -1904,7 +1930,7 @@ window.rememberWaveShown = window.rememberWaveShown || function(fresh) {};
               });
             }
             if (!state.currentTrack || !isSameTrack(state.currentTrack, nextTrack)) {
-              warmUpNextAudioBuffer(data.streamUrl, nextTrack, curQuality);
+              warmUpNextAudioBuffer(preloadedUrl, nextTrack, curQuality);
             }
           }
           return data;
@@ -2431,9 +2457,15 @@ window.rememberWaveShown = window.rememberWaveShown || function(fresh) {};
       }
 
       if (track._preloadedStreamUrl && !(track._errorRetryStage > 0)) {
-        const preloadedUrl = track._preloadedStreamUrl;
+        let preloadedUrl = track._preloadedStreamUrl;
         if (track._preloadedRawStreamUrl) {
           track._lastRawStreamUrl = track._preloadedRawStreamUrl;
+        }
+        preloadedUrl = await resolveLocalStreamUrl(preloadedUrl, track);
+        if (currentToken !== state.loadToken) return;
+        if (preloadedUrl !== track._preloadedStreamUrl) {
+          track._preloadedStreamUrl = preloadedUrl;
+          track._preloadedAt = Date.now();
         }
         const isRamBlob = String(preloadedUrl).startsWith('blob:');
         releaseActiveRamBlobIfStale(isRamBlob ? preloadedUrl : null);
@@ -2599,10 +2631,12 @@ window.rememberWaveShown = window.rememberWaveShown || function(fresh) {};
         } catch (_) {}
       }
 
+      const playUrl = await resolveLocalStreamUrl(data.localUrl || data.streamUrl, track);
+      if (currentToken !== state.loadToken) return;
       if (preloadAudioEl && track._preloadedStreamUrl && preloadAudioEl.src !== track._preloadedStreamUrl) {
         try { preloadAudioEl.removeAttribute('src'); preloadAudioEl.load(); } catch (_) {}
       }
-      startAudioElementSource(data.streamUrl, { isHls: Boolean(data.isHls), token: currentToken });
+      startAudioElementSource(playUrl, { isHls: playUrl.includes('.m3u8'), token: currentToken });
       if (typeof removeFailedTrack === 'function') { try { removeFailedTrack(track); } catch (_) {} }
       applyAudioSettings();
     } catch (err) {
