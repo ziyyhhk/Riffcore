@@ -154,6 +154,7 @@
       if (this._attachedElement !== audioElement) {
         this._attachedElement = audioElement;
         audioElement.addEventListener('play', () => this.resumeAudioContext());
+        audioElement.addEventListener('playing', () => this.resumeAudioContext());
         audioElement.addEventListener('pause', () => this.suspendAudioContextDebounced(5000));
         audioElement.addEventListener('ended', () => this.suspendAudioContextDebounced(5000));
       }
