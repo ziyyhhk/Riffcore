@@ -40,7 +40,7 @@
   "riff_audio_callout_dismissed_v1": "1",
   "riff_audio_normalize": "0",
   "riff_audio_output_device": "default",
-  "riff_audio_quality": "low",
+  "riff_audio_quality": "high",
   "riff_audio_settings": "{\"speed\":1,\"speedPitch\":1,\"pitch\":0,\"reverb\":0,\"distortion\":0,\"volume\":1,\"echo\":0,\"eq\":{\"low\":0,\"mid\":0,\"high\":0},\"eqBands\":[0,0,0,0,0,0,0,0,0,0]}",
   "riff_audio_trim_silence": "0",
   "riff_auto_fps_tracker": "0",
