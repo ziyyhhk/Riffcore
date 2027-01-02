@@ -289,7 +289,7 @@
           // destination, connect it directly so a WebKit graph incompatibility
           // cannot leave the UI playing with total silence.
           try {
-            if (this.mediaSource && this.ctx && !this._sourceRouted && !this._destinationConnected) {
+            if (this.mediaSource && this.ctx && !this._sourceRouted) {
               this.mediaSource.connect(this.ctx.destination);
               this._sourceRouted = true;
               console.warn('[AudioEngine] using direct destination fallback after graph error:', e);

@@ -146,9 +146,9 @@ jobs:
           APPLE_TEAM_ID: ${{ secrets.APPLE_TEAM_ID }}
         with:
           tagName: ${{ inputs.tag || github.ref_name }}
-          releaseName: Riff Rust ${{ inputs.tag || github.ref_name }}
+          releaseName: Riffcore ${{ inputs.tag || github.ref_name }}
           releaseBody: |-
-            Riff Rust ${{ inputs.tag || github.ref_name }}
+            Riffcore ${{ inputs.tag || github.ref_name }}
             Multiplatform Tauri v2 release (Windows NSIS/MSI, macOS DMG, Linux deb/AppImage).
             Unsigned macOS builds may be blocked by Gatekeeper on first launch.
           releaseDraft: ${{ github.event_name == 'workflow_dispatch' }}
@@ -170,9 +170,9 @@ jobs:
           APPLE_SIGNING_IDENTITY: '-'
         with:
           tagName: ${{ inputs.tag || github.ref_name }}
-          releaseName: Riff Rust ${{ inputs.tag || github.ref_name }}
+          releaseName: Riffcore ${{ inputs.tag || github.ref_name }}
           releaseBody: |-
-            Riff Rust ${{ inputs.tag || github.ref_name }}
+            Riffcore ${{ inputs.tag || github.ref_name }}
             Multiplatform Tauri v2 release (Windows NSIS/MSI, macOS DMG, Linux deb/AppImage).
             Unsigned macOS builds may be blocked by Gatekeeper on first launch.
           releaseDraft: ${{ github.event_name == 'workflow_dispatch' }}
@@ -192,9 +192,9 @@ jobs:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         with:
           tagName: ${{ inputs.tag || github.ref_name }}
-          releaseName: Riff Rust ${{ inputs.tag || github.ref_name }}
+          releaseName: Riffcore ${{ inputs.tag || github.ref_name }}
           releaseBody: |-
-            Riff Rust ${{ inputs.tag || github.ref_name }}
+            Riffcore ${{ inputs.tag || github.ref_name }}
             Multiplatform Tauri v2 release (Windows NSIS/MSI, macOS DMG, Linux deb/AppImage).
             Unsigned macOS builds may be blocked by Gatekeeper on first launch.
           releaseDraft: ${{ github.event_name == 'workflow_dispatch' }}
