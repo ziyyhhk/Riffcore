@@ -420,40 +420,9 @@ fn tray_library_available() -> bool {
     true
 }
 
-/// Older Intel iGPUs (Haswell/Broadwell/Bay/Cherry Trail, e.g. HD 5500) hit
-/// WebKitGTK DMABuf/GL surface bugs on X11: maximize/fullscreen leaves a blank
-/// or white webview until restart. Detect those PCI IDs before GTK/WebKit init
-/// and disable the DMABuf renderer. A user-provided env var always wins.
-#[cfg(target_os = "linux")]
-fn linux_gpu_needs_webkit_dmabuf_off() -> bool {
-    let Ok(entries) = std::fs::read_dir("/sys/class/drm") else {
-        return false;
-    };
-    for entry in entries.flatten() {
-        let name = entry.file_name();
-        let name = name.to_string_lossy();
-        if !name.starts_with("card") || name.contains('-') {
-            continue;
-        }
-        let dev = entry.path().join("device");
-        let read_trim = |file: &str| {
-            std::fs::read_to_string(dev.join(file))
-                .map(|s| s.trim().to_lowercase())
-                .unwrap_or_default()
-        };
-        let vendor = read_trim("vendor");
-        let device = read_trim("device");
-        if vendor != "0x8086" {
-            continue;
-        }
-        let old_intel_prefixes = ["0x04", "0x0a", "0x0c", "0x0d", "0x16", "0x0f", "0x22"];
-        if old_intel_prefixes.iter().any(|prefix| device.starts_with(prefix)) {
-            return true;
-        }
-    }
-    false
-}
-
+/// Linux runtime env setup. Must run before GTK/WebKit/Pulse clients init.
+/// WEBKIT_DISABLE_DMABUF_RENDERER=1 keeps WebKitGTK off the DMAbuf renderer,
+/// which blank/white the webview on maximize/fullscreen on older Intel GPUs.
 #[cfg(target_os = "linux")]
 fn apply_linux_runtime_env() {
     // Larger Pulse/PipeWire buffering prevents music underruns during cache
@@ -461,11 +430,10 @@ fn apply_linux_runtime_env() {
     if std::env::var_os("PULSE_LATENCY_MSEC").is_none() {
         std::env::set_var("PULSE_LATENCY_MSEC", "100");
     }
-    if std::env::var_os("WEBKIT_DISABLE_DMABUF_RENDERER").is_none()
-        && linux_gpu_needs_webkit_dmabuf_off()
-    {
+    // Compatibility-first WebKitGTK rendering: DMABuf surfaces blank/white
+    // on maximize/fullscreen on older Intel GPUs. A user-provided value wins.
+    if std::env::var_os("WEBKIT_DISABLE_DMABUF_RENDERER").is_none() {
         std::env::set_var("WEBKIT_DISABLE_DMABUF_RENDERER", "1");
-        util::log_line("INFO", "old Intel GPU detected: WEBKIT_DISABLE_DMABUF_RENDERER=1");
     }
 }
 

@@ -32,7 +32,7 @@ test('audio graph build failure keeps a direct destination fallback', () => {
 
 test('Linux uses opaque main window and old-Intel WebKit workaround', () => {
   assert.ok(lib.includes('.transparent(cfg!(target_os = "macos"))'));
-  assert.ok(lib.includes('fn linux_gpu_needs_webkit_dmabuf_off()'));
-  assert.ok(lib.includes('WEBKIT_DISABLE_DMABUF_RENDERER'));
-  assert.ok(lib.includes('PULSE_LATENCY_MSEC'));
+  assert.ok(lib.includes('fn apply_linux_runtime_env()'));
+  assert.ok(lib.includes('std::env::set_var("WEBKIT_DISABLE_DMABUF_RENDERER", "1")'));
+  assert.ok(lib.includes('std::env::set_var("PULSE_LATENCY_MSEC", "100")'));
 });
