@@ -692,8 +692,10 @@ fn ffmpeg_transcode_to_mp3(ffmpeg: &std::path::Path, input: &str, tmp: &std::pat
         .arg("-vn")
         .arg("-c:a")
         .arg("libmp3lame")
+        // VBR quality 2 (~190-250 kbps). Quality 4 measured 56-128 kbps on
+        // already-compressed YouTube/SoundCloud sources and sounded muddy.
         .arg("-q:a")
-        .arg("4")
+        .arg("2")
         .arg("-f")
         .arg("mp3")
         .arg(tmp);

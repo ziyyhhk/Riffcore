@@ -28,6 +28,11 @@ finish-args:
   # Tauri's tray loader aborts without it. The closure is staged from the
   # Ubuntu 22.04 .deb packages by CI into lib/ (see release workflow).
   - --env=LD_LIBRARY_PATH=/app/lib
+  # Compatibility-first WebKitGTK rendering in the universal Flatpak: DMABuf
+  # surfaces blank/white on maximize/fullscreen on older Intel GPUs.
+  - --env=WEBKIT_DISABLE_DMABUF_RENDERER=1
+  # Bigger audio buffer reduces music underruns on low-power laptops.
+  - --env=PULSE_LATENCY_MSEC=100
 modules:
   - name: riffcore-binary
     buildsystem: simple

@@ -3020,7 +3020,8 @@ window.rememberWaveShown = window.rememberWaveShown || function(fresh) {};
       }
     }
 
-    if (!runKeyboardShortcut(e)) return;
+    const shortcutHandler = window.runKeyboardShortcut;
+    if (typeof shortcutHandler !== 'function' || !shortcutHandler(e)) return;
     e.preventDefault();
     e.stopImmediatePropagation();
     const active = document.activeElement;

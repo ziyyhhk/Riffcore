@@ -9921,6 +9921,11 @@ function bindCoverHoldZoom(wrapEl) {
     return true;
   }
 
+  // audio.js's global keydown handler calls this by name. ui.js runs inside a
+  // closure, so the declaration is not a global binding without this export
+  // (WebKit then throws "Can't find variable: runKeyboardShortcut").
+  window.runKeyboardShortcut = runKeyboardShortcut;
+
   window.addEventListener('keyup', (e) => {
     if (!areShortcutsDisabled() && e.code === 'Space' && !isTextInput(e.target)) {
       e.preventDefault();

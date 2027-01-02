@@ -43,6 +43,8 @@
       this._suspendTimer = null;
       this._attachedElement = null;
       this._routingState = null;
+      this._sourceRouted = false;
+      this._destinationConnected = false;
       // Pitch mode is deliberately NOT shifted in the WebAudio graph. The
       // old two-tap modulated-delay shifter ran the signal through two
       // copies offset by |scale| seconds with a 0.12s window: at 1.25x that
@@ -158,7 +160,12 @@
 
       if (!this.graphInitialized) {
         try {
-          this.mediaSource = this.ctx.createMediaElementSource(audioElement);
+          // createMediaElementSource must run once per element. A failed first
+          // graph build still leaves the source node alive; reusing it lets a
+          // later init() retry instead of throwing InvalidStateError.
+          if (!this.mediaSource) {
+            this.mediaSource = this.ctx.createMediaElementSource(audioElement);
+          }
 
           this.stdInput = this.ctx.createGain();
           this.hqInput = this.ctx.createGain();
@@ -270,12 +277,27 @@
           this.normLimiter.connect(this.analyserNode);
           this.analyserNode.connect(this.fadeGain);
           this.fadeGain.connect(this.ctx.destination);
+          this._destinationConnected = true;
           this.eqHigh.connect(this.levelAnalyser);
 
           this.graphInitialized = true;
           this._updateRouting();
         } catch (e) {
-          console.warn('[AudioEngine] Graph initialization notice:', e);
+          // createMediaElementSource reroutes the element away from its normal
+          // output. If graph construction aborted before the source reached a
+          // destination, connect it directly so a WebKit graph incompatibility
+          // cannot leave the UI playing with total silence.
+          try {
+            if (this.mediaSource && this.ctx && !this._sourceRouted && !this._destinationConnected) {
+              this.mediaSource.connect(this.ctx.destination);
+              this._sourceRouted = true;
+              console.warn('[AudioEngine] using direct destination fallback after graph error:', e);
+            } else {
+              console.warn('[AudioEngine] Graph initialization notice:', e);
+            }
+          } catch (fallbackError) {
+            console.warn('[AudioEngine] graph and direct fallback failed:', e, fallbackError);
+          }
         }
       }
 
@@ -312,6 +334,7 @@
 
       try {
         this.mediaSource.disconnect();
+        this._sourceRouted = false;
         this.stdInput.disconnect();
         this.hqLimiter.disconnect();
         this.bus.disconnect();
@@ -329,6 +352,7 @@
       const inputNode = isHqOn ? this.hqLimiter : this.stdInput;
       const graphInput = isHqOn ? this.hqInput : this.stdInput;
       this.mediaSource.connect(graphInput);
+      this._sourceRouted = true;
 
       if (isEqOn) {
         inputNode.connect(this.eqLow);
