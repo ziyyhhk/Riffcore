@@ -33,7 +33,7 @@ modules:
     buildsystem: simple
     build-commands:
       - install -Dm755 riffcore /app/bin/riffcore
-      - for f in lib/*.so.*; do install -Dm755 "$f" "/app/lib/$(basename "$f")"; done
+      - if [ -d lib ] && ls lib/*.so.* >/dev/null 2>&1; then for f in lib/*.so.*; do install -Dm755 "$f" "/app/lib/$(basename "$f")"; done; fi
       - install -Dm644 io.github.rootscripts.riffrust.desktop /app/share/applications/io.github.rootscripts.riffrust.desktop
       - install -Dm644 icon.png /app/share/icons/hicolor/128x128/apps/io.github.rootscripts.riffrust.png
       - install -Dm644 riffcore.metainfo.xml /app/share/metainfo/io.github.rootscripts.riffrust.metainfo.xml
