@@ -388,6 +388,38 @@ pub(crate) fn ensure_not_topmost(window: &tauri::WebviewWindow) {
     let _ = window.set_always_on_top(false);
 }
 
+/// Tauri's tray loads libayatana-appindicator3/libappindicator3 lazily and
+/// the loader library *panics* (abort, with `panic = "abort"`) when neither
+/// is present — e.g. inside the GNOME Flatpak runtime, which ships neither.
+/// That took the whole app down before the window ever showed. Check for
+/// the library first and skip the tray instead of crashing.
+#[cfg(target_os = "linux")]
+fn tray_library_available() -> bool {
+    let names = ["libayatana-appindicator3.so.1", "libappindicator3.so.1"];
+    let mut dirs: Vec<std::path::PathBuf> = Vec::new();
+    if let Ok(v) = std::env::var("LD_LIBRARY_PATH") {
+        dirs.extend(std::env::split_paths(&v));
+    }
+    for d in [
+        "/app/lib",
+        "/usr/lib/x86_64-linux-gnu",
+        "/usr/lib/aarch64-linux-gnu",
+        "/lib/x86_64-linux-gnu",
+        "/usr/lib",
+        "/usr/lib64",
+    ] {
+        dirs.push(std::path::PathBuf::from(d));
+    }
+    names
+        .iter()
+        .any(|n| dirs.iter().any(|d| d.join(n).exists()))
+}
+
+#[cfg(not(target_os = "linux"))]
+fn tray_library_available() -> bool {
+    true
+}
+
 #[cfg(not(any(target_os = "android", target_os = "ios")))]
 fn add_shortcut_plugin(builder: tauri::Builder<tauri::Wry>) -> tauri::Builder<tauri::Wry> {
     builder.plugin(
@@ -654,6 +686,9 @@ pub fn run() {
             // modules do not exist on mobile targets).
             #[cfg(desktop)]
             {
+              if !tray_library_available() {
+                util::log_line("WARN", "appindicator library (libayatana-appindicator3/libappindicator3) not found; continuing without tray");
+              } else {
                 let icon = tauri::image::Image::new_owned(include_bytes!("../icons/tray-32x32.rgba").to_vec(), 32, 32);
                 let show_i = match tauri::menu::MenuItem::with_id(app, "show", "Show Riffcore", true, None::<&str>) {
                     Ok(item) => item,
@@ -709,6 +744,7 @@ pub fn run() {
                         }
                     })
                     .build(app);
+              }
             }
 
             // Register media keys / custom global shortcuts (renderer confirms audio readiness later).

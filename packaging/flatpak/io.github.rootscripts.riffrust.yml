@@ -24,17 +24,24 @@ finish-args:
   - --filesystem=xdg-run/tray-icon:create
   - --talk-name=org.freedesktop.Notifications
   - --talk-name=org.kde.StatusNotifierWatcher
+  # GNOME 46 runtime ships no libayatana-appindicator3/libdbusmenu, and
+  # Tauri's tray loader aborts without it. The closure is staged from the
+  # Ubuntu 22.04 .deb packages by CI into lib/ (see release workflow).
+  - --env=LD_LIBRARY_PATH=/app/lib
 modules:
   - name: riffcore-binary
     buildsystem: simple
     build-commands:
       - install -Dm755 riffcore /app/bin/riffcore
+      - for f in lib/*.so.*; do install -Dm755 "$f" "/app/lib/$(basename "$f")"; done
       - install -Dm644 io.github.rootscripts.riffrust.desktop /app/share/applications/io.github.rootscripts.riffrust.desktop
       - install -Dm644 icon.png /app/share/icons/hicolor/128x128/apps/io.github.rootscripts.riffrust.png
       - install -Dm644 riffcore.metainfo.xml /app/share/metainfo/io.github.rootscripts.riffrust.metainfo.xml
     sources:
       - type: file
         path: riffcore
+      - type: dir
+        path: lib
       - type: file
         path: io.github.rootscripts.riffrust.desktop
       - type: file
