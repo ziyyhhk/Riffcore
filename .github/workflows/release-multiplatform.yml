@@ -252,7 +252,9 @@ jobs:
       - name: Stage binary, icon and desktop entry
         run: |
           set -euo pipefail
-          DEB=$(ls linux-artifact/*.deb | head -n1)
+          find linux-artifact -type f | head -n 20
+          DEB=$(find linux-artifact -name '*.deb' -type f | head -n1)
+          test -n "$DEB"
           echo "deb: $DEB"
           rm -rf debroot && mkdir debroot
           dpkg-deb -x "$DEB" debroot
