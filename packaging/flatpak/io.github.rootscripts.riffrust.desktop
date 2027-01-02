@@ -1,0 +1,11 @@
+[Desktop Entry]
+Name=Riffcore
+GenericName=Music Player
+Comment=Free, open source music player for YouTube Music, SoundCloud, and local files
+Exec=riffcore %U
+Icon=io.github.rootscripts.riffrust
+Terminal=false
+Type=Application
+Categories=Audio;Music;Player;GTK;
+Keywords=music;player;youtube;soundcloud;audio;
+StartupWMClass=io.github.rootscripts.riffrust

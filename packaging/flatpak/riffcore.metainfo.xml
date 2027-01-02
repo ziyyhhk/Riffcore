@@ -1,0 +1,32 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<component type="desktop-application">
+  <id>io.github.rootscripts.riffrust</id>
+  <name>Riffcore</name>
+  <summary>Music player for YouTube Music, SoundCloud, and local files</summary>
+  <description>
+    <p>Free, open source music player with Riff's interface, rebuilt in Rust + Tauri. YouTube Music, SoundCloud, local files, no ads, no tracking.</p>
+  </description>
+  <launchable type="desktop-id">io.github.rootscripts.riffrust.desktop</launchable>
+  <developer>
+    <name>Riffcore contributors</name>
+  </developer>
+  <metadata_license>MIT</metadata_license>
+  <project_license>MIT</project_license>
+  <url type="homepage">https://github.com/ziyyhhk/Riffcore</url>
+  <url type="bugtracker">https://github.com/ziyyhhk/Riffcore/issues</url>
+  <provides>
+    <binary>riffcore</binary>
+  </provides>
+  <categories>
+    <category>Audio</category>
+    <category>Music</category>
+    <category>Player</category>
+  </categories>
+  <releases>
+    <release version="0.1.40" date="2027-01-02">
+      <description>
+        <p>Linux audio fixes: remove graph pitch-shifter artifacts on sped-up playback; install yt-dlp under the name the resolver looks up.</p>
+      </description>
+    </release>
+  </releases>
+</component>

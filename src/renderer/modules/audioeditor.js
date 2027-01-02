@@ -52,9 +52,25 @@
   }
   
   function applyAudioSettings() {
+    const s = state.audioSettings;
+    const wantPreservesPitch = !(s.speedPitch !== 1.0 || s.pitch !== 0);
+    const prevPreservesPitch = el.nativeAudio ? el.nativeAudio._riffPreservesPitchMode : undefined;
+    if (el.nativeAudio) el.nativeAudio._riffPreservesPitchMode = wantPreservesPitch;
     audioEngine.setAudioSettings(state.audioSettings);
     audioEngine.setVolume(state.volume, state.isMuted);
     audioEngine.applySettings(el.nativeAudio);
+    // WebKitGTK ignores preservesPitch on an already-created pipeline, so
+    // flipping linked/unlinked speed mid-track needs a stream reload at the
+    // current position (recreated pre-load with the right mode). Chromium
+    // honours the toggle live and must not reload. Rate changes within the
+    // same mode never reload.
+    if (prevPreservesPitch !== undefined && prevPreservesPitch !== wantPreservesPitch &&
+        /WebKitGTK/.test(navigator.userAgent || '') && el.nativeAudio &&
+        el.nativeAudio.src && !el.nativeAudio.paused && el.nativeAudio.readyState >= 1 &&
+        typeof recoverCurrentStream === 'function') {
+      const pos = Number.isFinite(el.nativeAudio.currentTime) ? el.nativeAudio.currentTime : 0;
+      setTimeout(() => { try { recoverCurrentStream(pos); } catch (_) {} }, 0);
+    }
     if (el.nativeAudio && Number.isFinite(el.nativeAudio.playbackRate) && el.nativeAudio.playbackRate > 0) {
       el.nativeAudio.defaultPlaybackRate = el.nativeAudio.playbackRate;
     }

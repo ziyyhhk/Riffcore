@@ -80,6 +80,10 @@ function startAudioElementSource(streamUrl, options = {}) {
       const token = typeof options.token === 'number' ? options.token : state.loadToken;
       const resumePos = Number.isFinite(options.resumePos) ? options.resumePos : 0;
       if (token !== state.loadToken || !el.nativeAudio || !streamUrl) return;
+      // Set preservesPitch/playbackRate BEFORE the new src is attached:
+      // WebKitGTK (Linux) reads preservesPitch only when it creates the
+      // media pipeline, so setting it after load() is silently ignored.
+      try { if (audioEngine && audioEngine.applySettings) audioEngine.applySettings(el.nativeAudio); } catch (_) {}
       if (hlsInstance) {
         try { hlsInstance.destroy(); } catch (_) {}
         hlsInstance = null;
@@ -2027,6 +2031,7 @@ window.rememberWaveShown = window.rememberWaveShown || function(fresh) {};
     try {
       cfTailAudio.src = src;
       cfTailAudio.playbackRate = el.nativeAudio.playbackRate || 1;
+      cfTailAudio.preservesPitch = el.nativeAudio.preservesPitch !== false;
       cfTailAudio.volume = startVol;
       if (currentAudioOutputDeviceId && currentAudioOutputDeviceId !== 'default' && typeof cfTailAudio.setSinkId === 'function') {
         cfTailAudio.setSinkId(currentAudioOutputDeviceId).catch(() => {});

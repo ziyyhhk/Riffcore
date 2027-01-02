@@ -43,19 +43,18 @@
       this._suspendTimer = null;
       this._attachedElement = null;
       this._routingState = null;
-      // Pitch-shift state. Pitch is shifted in the WebAudio graph (below)
-      // instead of relying on HTMLMediaElement.preservesPitch: WebKitGTK
-      // installs its pitch-preserving scaletempo element only when the
-      // GStreamer pipeline is first created and ignores preservesPitch
-      // changes made afterwards (WebKit bug 240405), so on Linux the old
-      // approach changed tempo but never pitch.
-      this._pitchWindow = 0.12;
-      this._pitchRatio = 1.0;
-      this.pitchIn = null; this.pitchOut = null;
-      this.pitchDelayA = null; this.pitchDelayB = null;
-      this.pitchGainA = null; this.pitchGainB = null;
-      this.pitchOsc = null; this.pitchOscDelay = null;
-      this.pitchModA = null; this.pitchModB = null;
+      // Pitch mode is deliberately NOT shifted in the WebAudio graph. The
+      // old two-tap modulated-delay shifter ran the signal through two
+      // copies offset by |scale| seconds with a 0.12s window: at 1.25x that
+      // is a 15ms comb/echo offset plus a 37-49% envelope modulation at the
+      // window rate, which users hear as weird warbling noise whenever a
+      // song is sped up. Linked speed/pitch is tape-style (tempo and pitch
+      // move together), so the element itself does it cleanly with
+      // preservesPitch=false. WebKitGTK only honours preservesPitch when
+      // its GStreamer pipeline is created (WebKit bug 240405), so callers
+      // must apply settings BEFORE assigning a new src (see
+      // startAudioElementSource) and reload the stream when the mode flips
+      // mid-track on WebKitGTK (see applyAudioSettings).
 
       this.hqEnabled = false;
       this.hqSettings = {
@@ -128,82 +127,13 @@
       const pitchSt = s.pitch || 0;
       const pitchActive = (sp !== 1.0 || pitchSt !== 0);
       const rate = pitchActive ? (sp * Math.pow(2, pitchSt / 12)) : (s.speed === undefined ? 1.0 : s.speed);
-      const graphReady = !!(this.pitchIn && this.pitchDelayA && this.pitchOsc);
       return {
         pitchActive,
         rate,
-        useGraphPitch: pitchActive && graphReady,
-        graphPitchRatio: (pitchActive && graphReady) ? rate : 1.0,
-        // Graph path: element stays pitch-preserved, graph shifts pitch.
-        // Fallback (graph not built yet): let the element try native shifting.
-        elementPreservesPitch: (pitchActive && !graphReady) ? false : true,
+        // Tape-style: the element resamples, so tempo and pitch move
+        // together with no graph artifacts. Unlinked speed keeps pitch.
+        elementPreservesPitch: !pitchActive,
       };
-    }
-
-    _pitchDelayParams(ratio) {
-      const r = (Number.isFinite(ratio) && ratio > 0) ? ratio : 1.0;
-      // Shorter window for larger shifts: keeps the delay jump (and the
-      // resulting warble/artifacts) bounded at extreme speed/pitch combos.
-      let window = this._pitchWindow || 0.12;
-      const dev = Math.abs(r - 1);
-      if (dev > 0.001) window = Math.max(0.03, Math.min(0.12, 0.06 / dev));
-      const scale = (-(((r - 1) * window) / 2)) || 0;
-      const centre = Math.abs(scale) + 0.01;
-      return { scale, centre, window };
-    }
-
-    _createPitchShifter() {
-      const ctx = this.ctx;
-      if (!ctx || this.pitchIn) return;
-      const W = this._pitchWindow || 0.12;
-      this.pitchIn = ctx.createGain();
-      this.pitchOut = ctx.createGain();
-      this.pitchDelayA = ctx.createDelay(0.6);
-      this.pitchDelayB = ctx.createDelay(0.6);
-      this.pitchDelayA.delayTime.value = 0.01;
-      this.pitchDelayB.delayTime.value = 0.01;
-      this.pitchGainA = ctx.createGain(); this.pitchGainA.gain.value = 0;
-      this.pitchGainB = ctx.createGain(); this.pitchGainB.gain.value = 0;
-      this.pitchIn.connect(this.pitchDelayA);
-      this.pitchIn.connect(this.pitchDelayB);
-      this.pitchDelayA.connect(this.pitchGainA); this.pitchGainA.connect(this.pitchOut);
-      this.pitchDelayB.connect(this.pitchGainB); this.pitchGainB.connect(this.pitchOut);
-      this.pitchOsc = ctx.createOscillator();
-      this.pitchOsc.type = 'sawtooth';
-      this.pitchOsc.frequency.value = 1 / W;
-      this.pitchOscDelay = ctx.createDelay(0.3);
-      this.pitchOscDelay.delayTime.value = W / 2;
-      this.pitchOsc.connect(this.pitchOscDelay);
-      this.pitchModA = ctx.createGain(); this.pitchModA.gain.value = 0;
-      this.pitchModB = ctx.createGain(); this.pitchModB.gain.value = 0;
-      this.pitchOsc.connect(this.pitchModA); this.pitchModA.connect(this.pitchDelayA.delayTime);
-      this.pitchOscDelay.connect(this.pitchModB); this.pitchModB.connect(this.pitchDelayB.delayTime);
-      const tri = new Float32Array([0, 0.1464, 0.5, 0.8536, 1, 0.8536, 0.5, 0.1464, 0]);
-      const shaperA = ctx.createWaveShaper(); shaperA.curve = tri;
-      const shaperB = ctx.createWaveShaper(); shaperB.curve = tri;
-      this.pitchOsc.connect(shaperA); shaperA.connect(this.pitchGainA.gain);
-      this.pitchOscDelay.connect(shaperB); shaperB.connect(this.pitchGainB.gain);
-      this.pitchOsc.start();
-    }
-
-    _setPitchRatio(ratio) {
-      const r = (Number.isFinite(ratio) && ratio > 0) ? ratio : 1.0;
-      this._pitchRatio = r;
-      if (!this.ctx || !this.pitchDelayA) return;
-      const params = this._pitchDelayParams(r);
-      const t = this.ctx.currentTime;
-      try {
-        this.pitchModA.gain.setTargetAtTime(params.scale, t, 0.03);
-        this.pitchModB.gain.setTargetAtTime(params.scale, t, 0.03);
-        this.pitchDelayA.delayTime.setTargetAtTime(params.centre, t, 0.03);
-        this.pitchDelayB.delayTime.setTargetAtTime(params.centre, t, 0.03);
-        if (this.pitchOsc && params.window) this.pitchOsc.frequency.setTargetAtTime(1 / params.window, t, 0.03);
-        if (this.pitchOscDelay && params.window) this.pitchOscDelay.delayTime.setTargetAtTime(params.window / 2, t, 0.03);
-      } catch (_) {}
-    }
-
-    _isPitchShiftOn() {
-      return !!(this.pitchIn && this.pitchDelayA && this.pitchOsc && Math.abs((this._pitchRatio || 1) - 1) > 0.001);
     }
 
 
@@ -229,7 +159,6 @@
       if (!this.graphInitialized) {
         try {
           this.mediaSource = this.ctx.createMediaElementSource(audioElement);
-          try { this._createPitchShifter(); } catch (_) {}
 
           this.stdInput = this.ctx.createGain();
           this.hqInput = this.ctx.createGain();
@@ -350,7 +279,9 @@
         }
       }
 
-      this.applySettings();
+      // Pass the element: preservesPitch/rate must be set before the first
+      // src assignment or WebKitGTK builds its pipeline in the wrong mode.
+      this.applySettings(audioElement);
       if (audioElement.paused) this.suspendAudioContextDebounced(5000);
     }
 
@@ -372,8 +303,7 @@
       const isDistortionOn = (s.distortion || 0) > 0;
       const isHqOn = !!this.hqEnabled;
 
-      const isPitchOn = this._isPitchShiftOn();
-      const stateKey = `${isHqOn}_${isEqOn}_${isReverbOn}_${isEchoOn}_${isDistortionOn}_${isPitchOn}`;
+      const stateKey = `${isHqOn}_${isEqOn}_${isReverbOn}_${isEchoOn}_${isDistortionOn}`;
       if (this._routingState === stateKey) {
         this._applyHqParams();
         return;
@@ -382,10 +312,6 @@
 
       try {
         this.mediaSource.disconnect();
-        // NOTE: pitchIn must NOT be disconnected here - its outputs to the
-        // shifter delay lines are internal wiring, not routing. Disconnecting
-        // it permanently silenced the pitch shifter (verified on WebKitGTK).
-        if (this.pitchOut) this.pitchOut.disconnect();
         this.stdInput.disconnect();
         this.hqLimiter.disconnect();
         this.bus.disconnect();
@@ -402,12 +328,7 @@
 
       const inputNode = isHqOn ? this.hqLimiter : this.stdInput;
       const graphInput = isHqOn ? this.hqInput : this.stdInput;
-      if (isPitchOn && this.pitchIn && this.pitchOut) {
-        this.mediaSource.connect(this.pitchIn);
-        this.pitchOut.connect(graphInput);
-      } else {
-        this.mediaSource.connect(graphInput);
-      }
+      this.mediaSource.connect(graphInput);
 
       if (isEqOn) {
         inputNode.connect(this.eqLow);
@@ -533,7 +454,7 @@
 
     setAudioSettings(settings) {
       Object.assign(this.audioSettings, settings);
-      this.applySettings();
+      this.applySettings(this._attachedElement || undefined);
     }
 
     setEq(eq) {
@@ -579,7 +500,6 @@
       const s = this.audioSettings;
 
       const plan = this._pitchPlan();
-      this._setPitchRatio(plan.graphPitchRatio);
       if (audioElement) {
         audioElement.preservesPitch = plan.elementPreservesPitch;
         if ('webkitPreservesPitch' in audioElement) audioElement.webkitPreservesPitch = plan.elementPreservesPitch;

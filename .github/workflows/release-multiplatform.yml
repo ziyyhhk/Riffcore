@@ -224,3 +224,65 @@ jobs:
             src-tauri/target/**/bundle/deb/*.deb
             src-tauri/target/**/bundle/appimage/*.AppImage
           if-no-files-found: warn
+
+  # Flatpak: repackage the Linux deb binary (built above on Ubuntu 22.04)
+  # against org.gnome.Platform//46, which ships libwebkit2gtk-4.1/GTK3.
+  # Runs once after every matrix leg, then attaches
+  # Riffcore_<ver>_x86_64.flatpak to the same Release.
+  flatpak:
+    name: Release (flatpak-x86_64)
+    needs: release
+    runs-on: ubuntu-22.04
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Download Linux bundle artifact
+        uses: actions/download-artifact@v4
+        with:
+          pattern: riffcore-linux-x86_64-*
+          path: linux-artifact
+          merge-multiple: true
+
+      - name: Install flatpak-builder
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y flatpak flatpak-builder
+          flatpak remote-add --if-not-exists --user flathub https://dl.flathub.org/repo/flathub.flatpakrepo
+
+      - name: Stage binary, icon and desktop entry
+        run: |
+          set -euo pipefail
+          DEB=$(ls linux-artifact/*.deb | head -n1)
+          echo "deb: $DEB"
+          rm -rf debroot && mkdir debroot
+          dpkg-deb -x "$DEB" debroot
+          BIN=$(find debroot -path '*/usr/bin/riffcore' -type f | head -n1)
+          test -n "$BIN"
+          cp "$BIN" packaging/flatpak/riffcore
+          chmod +x packaging/flatpak/riffcore
+          cp src-tauri/icons/128x128.png packaging/flatpak/icon.png
+          ldd packaging/flatpak/riffcore || true
+
+      - name: Build Flatpak bundle
+        run: |
+          set -euo pipefail
+          TAG="${{ inputs.tag || github.ref_name }}"
+          VER="${TAG#v}"
+          flatpak-builder --user --install-deps-from=flathub --force-clean --repo=flatpak-repo build-dir packaging/flatpak/io.github.rootscripts.riffrust.yml
+          flatpak build-bundle flatpak-repo "Riffcore_${VER}_x86_64.flatpak" io.github.rootscripts.riffrust
+          ls -lh *.flatpak
+
+      - name: Upload Flatpak artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: riffcore-flatpak-x86_64-${{ github.run_number }}
+          path: "*.flatpak"
+          if-no-files-found: error
+
+      - name: Attach Flatpak to Release
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          set -euo pipefail
+          TAG="${{ inputs.tag || github.ref_name }}"
+          gh release upload "$TAG" ./*.flatpak --clobber -R "${{ github.repository }}"

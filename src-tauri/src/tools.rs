@@ -53,12 +53,26 @@ fn ytdlp_asset() -> &'static str {
         "yt-dlp_macos"
     } else if cfg!(target_arch = "aarch64") {
         "yt-dlp_linux_aarch64"
-    } else {
+    } else if has_python3() {
         // Prefer the universal Python zipapp on Linux: much smaller download
         // than the PyInstaller yt-dlp_linux binary and faster to start.
         // It requires python3, which is present on most Linux desktops.
         "yt-dlp"
+    } else {
+        // No python3 (minimal/Flatpak without it): the zipapp cannot run,
+        // so fall back to the self-contained PyInstaller binary.
+        "yt-dlp_linux"
     }
+}
+
+fn has_python3() -> bool {
+    std::process::Command::new("python3")
+        .arg("--version")
+        .stdout(std::process::Stdio::null())
+        .stderr(std::process::Stdio::null())
+        .status()
+        .map(|s| s.success())
+        .unwrap_or(false)
 }
 
 /// Same parser as upstream `expectedHash`: `<sha256>  <name>` lines, optional
@@ -279,7 +293,11 @@ fn install_yt_dlp(state: &Arc<AppState>) -> Result<(), String> {
         .ok_or_else(|| format!("no checksum published for {asset}"))?;
 
     let bin_dir = util::bin_dir();
-    let target = bin_dir.join(asset);
+    // Always install under the canonical name resolve_binary looks up.
+    // The asset names (yt-dlp_linux_aarch64, yt-dlp_macos, ...) otherwise
+    // became the on-disk name and were never found, so every boot
+    // re-downloaded yt-dlp and still reported it missing (Linux ARM64).
+    let target = bin_dir.join(bin_exe("yt-dlp"));
     let tmp = bin_dir.join(format!("{asset}.download"));
     let got = download_with_progress(state, &format!("{YT_DLP_BASE}/{asset}"), &tmp)?;
     if got != want {
@@ -334,6 +352,11 @@ fn install_ffmpeg(state: &Arc<AppState>) -> Result<(), String> {
         let dest = bin_dir.join(name);
         fs::copy(&src, &dest)
             .map_err(|e| format!("could not install {name} to {}: {e}", dest.display()))?;
+        #[cfg(unix)]
+        {
+            use std::os::unix::fs::PermissionsExt;
+            let _ = fs::set_permissions(&dest, fs::Permissions::from_mode(0o755));
+        }
     }
     let _ = fs::remove_dir_all(&work);
     let _ = fs::remove_file(&archive);

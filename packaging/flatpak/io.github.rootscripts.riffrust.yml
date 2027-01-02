@@ -1,0 +1,43 @@
+# Flatpak manifest for Riffcore.
+#
+# The Tauri binary is built once on Ubuntu 22.04 (the .deb leg of
+# release-multiplatform.yml) and re-packaged here. GNOME 46 runtime ships
+# libwebkit2gtk-4.1, GTK3 and libsoup3, which is everything the 22.04-built
+# binary links against.
+#
+# CI stages these sources next to this manifest before building:
+#   riffcore   - extracted from the amd64 .deb (usr/bin/riffcore)
+#   icon.png   - src-tauri/icons/128x128.png
+id: io.github.rootscripts.riffrust
+runtime: org.gnome.Platform
+runtime-version: '46'
+sdk: org.gnome.Sdk
+command: riffcore
+finish-args:
+  - --share=ipc
+  - --socket=fallback-x11
+  - --socket=wayland
+  - --device=dri
+  - --socket=pulseaudio
+  - --share=network
+  - --filesystem=home
+  - --filesystem=xdg-run/tray-icon:create
+  - --talk-name=org.freedesktop.Notifications
+  - --talk-name=org.kde.StatusNotifierWatcher
+modules:
+  - name: riffcore-binary
+    buildsystem: simple
+    build-commands:
+      - install -Dm755 riffcore /app/bin/riffcore
+      - install -Dm644 io.github.rootscripts.riffrust.desktop /app/share/applications/io.github.rootscripts.riffrust.desktop
+      - install -Dm644 icon.png /app/share/icons/hicolor/128x128/apps/io.github.rootscripts.riffrust.png
+      - install -Dm644 riffcore.metainfo.xml /app/share/metainfo/io.github.rootscripts.riffrust.metainfo.xml
+    sources:
+      - type: file
+        path: riffcore
+      - type: file
+        path: io.github.rootscripts.riffrust.desktop
+      - type: file
+        path: icon.png
+      - type: file
+        path: riffcore.metainfo.xml
