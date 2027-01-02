@@ -272,9 +272,9 @@ jobs:
           apt-get download libayatana-appindicator3-1 libdbusmenu-glib4 libdbusmenu-gtk3-4 libayatana-ido3-0.4-0 libayatana-indicator3-7
           for d in *.deb; do dpkg-deb -x "$d" ../root; done
           cd ../..
-          for n in libayatana-appindicator3.so.1 libdbusmenu-gtk3.so.4 libdbusmenu-glib.so.4 libayatana-ido3.so.0 libayatana-ido3.so.0.4 libayatana-indicator3.so.7; do
-            f=$(find deb-libs/root -name "$n" | head -n1)
-            if [ -n "$f" ]; then cp -L "$f" "packaging/flatpak/lib/$n"; echo "bundled $n"; fi
+          mkdir -p packaging/flatpak/lib
+          find deb-libs/root -type f -name '*.so.*' | while read -r f; do
+            cp -L "$f" "packaging/flatpak/lib/$(basename "$f")"
           done
           test -f packaging/flatpak/lib/libayatana-appindicator3.so.1
           ls -lh packaging/flatpak/lib/
